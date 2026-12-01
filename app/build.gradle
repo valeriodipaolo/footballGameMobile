@@ -1,0 +1,51 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Ogni build su GitHub ha un numero progressivo: lo uso come versione, così l'APK nuovo aggiorna quello installato.
+def buildNumber = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger()
+
+android {
+    namespace 'com.valeriodipaolo.footballgame'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.valeriodipaolo.footballgame'
+        minSdk 24
+        targetSdk 35
+        versionCode buildNumber
+        versionName "0.1.${buildNumber}"
+    }
+
+    // Chiave di firma fuori dal repository (pubblico): la workflow la ricrea dai segreti KEYSTORE_BASE64, KEYSTORE_PASSWORD,
+    // KEY_ALIAS e KEY_PASSWORD. Con la stessa chiave ogni APK si aggiorna senza disinstallare; senza segreti si firma con la
+    // chiave di debug (l'APK si installa, ma ogni build va disinstallata prima di mettere la successiva).
+    def ks = rootProject.file('keystore/release.jks')
+    signingConfigs {
+        release {
+            if (ks.exists()) {
+                storeFile ks
+                storePassword System.getenv("KEYSTORE_PASSWORD")
+                keyAlias System.getenv("KEY_ALIAS")
+                keyPassword System.getenv("KEY_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig ks.exists() ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_11
+        targetCompatibility JavaVersion.VERSION_11
+    }
+
+    lint {
+        checkReleaseBuilds false
+        abortOnError false
+    }
+}
