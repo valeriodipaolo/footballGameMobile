@@ -19,7 +19,11 @@ public final class SoccerScene {
     private boolean camInit;
     private final float[] ident = Mat4.identity();
 
-    private void build() {
+    private int builtFor = -1;
+
+    private void build(Soccer s) {
+        builtFor = s.level;
+        float sc = Math.max(s.SX, s.SZ);                              // nel campo grande alberi e montagnole stanno più lontani
         MeshBuilder b = new MeshBuilder();
         b.quad(-1, 0.12f, 0.999f, 1, 0.12f, 0.999f, 1, 1, 0.999f, -1, 1, 0.999f, 0, 0, -1, 0, 0, 1, 1);
         sky = b.build(Img.R3S_SKY, false, false);
@@ -27,13 +31,13 @@ public final class SoccerScene {
         b.quad(-300, -6, 0, 300, -6, 0, 300, 69, 0, -300, 69, 0, 0, 0, -1, 0, 0, 1, 1);
         mountains = b.build(Img.SC_MOUNTAINS, true, false);
         savanna = SoccerModels.savanna();
-        pitchMesh = SoccerModels.pitch();
-        lines = SoccerModels.lines();
-        boards = SoccerModels.boards();
-        posts = SoccerModels.cagePosts();
-        net = SoccerModels.cageNet();
-        goal = SoccerModels.goalFrame();
-        goalNet = SoccerModels.goalNet();
+        pitchMesh = SoccerModels.pitch(s);
+        lines = SoccerModels.lines(s);
+        boards = SoccerModels.boards(s);
+        posts = SoccerModels.cagePosts(s);
+        net = SoccerModels.cageNet(s);
+        goal = SoccerModels.goalFrame(s);
+        goalNet = SoccerModels.goalNet(s);
         ball = SoccerModels.ball(Soccer.BR);
         ring = SoccerModels.ring();
         marker = SoccerModels.marker();
@@ -47,32 +51,33 @@ public final class SoccerScene {
         java.util.Random r = new java.util.Random(47);
         treePos = new float[34][];
         for (int i = 0; i < treePos.length; i++) {
-            float a = (float) (r.nextFloat() * 2 * Math.PI), d = 24f + r.nextFloat() * 70f;
+            float a = (float) (r.nextFloat() * 2 * Math.PI), d = (24f + r.nextFloat() * 70f) * sc;
             float x = (float) Math.cos(a) * d * 1.2f, z = (float) Math.sin(a) * d + 8f;
-            if (z < -14f && Math.abs(x) < 22f) x = Math.signum(x == 0 ? 1 : x) * (22f + r.nextFloat() * 10f);   // niente alberi davanti alla camera
+            if (z < -14f * sc && Math.abs(x) < 22f * sc) x = Math.signum(x == 0 ? 1 : x) * (22f + r.nextFloat() * 10f) * sc;   // niente alberi davanti alla camera
             treePos[i] = new float[] {x, z, r.nextFloat() * 6.28f, 0.8f + r.nextFloat() * 0.5f, i % trees.length};
         }
         moundPos = new float[9][];
         for (int i = 0; i < moundPos.length; i++) {
-            float a = (float) (r.nextFloat() * 2 * Math.PI), d = 20f + r.nextFloat() * 40f;
+            float a = (float) (r.nextFloat() * 2 * Math.PI), d = (20f + r.nextFloat() * 40f) * sc;
             float x = (float) Math.cos(a) * d, z = (float) Math.sin(a) * d + 6f;
-            if (z < -14f && Math.abs(x) < 18f) x = Math.signum(x == 0 ? 1 : x) * 18f;
+            if (z < -14f * sc && Math.abs(x) < 18f * sc) x = Math.signum(x == 0 ? 1 : x) * 18f * sc;
             moundPos[i] = new float[] {x, z, r.nextFloat() * 6.28f, 0.7f + r.nextFloat() * 0.7f};
         }
     }
 
     public void render(Soccer s, Gfx3D g, float aspect) {
-        if (sky == null) build();
+        if (sky == null || builtFor != s.level) build(s);
         float dt = lastT < 0 ? 1f : Math.max(0f, Math.min(0.1f, s.time - lastT));
         lastT = s.time;
 
         // camera: alta dietro la porta dei robot, segue il pallone con calma
-        float tx = s.bx * 0.55f, tz = Math.max(-Soccer.HZ + 2.5f, Math.min(Soccer.HZ - 6.5f, s.bz - 1f));
+        float tx = s.bx * 0.55f, tz = Math.max(-s.HZ + 2.5f, Math.min(s.HZ - 6.5f, s.bz - 1f));
         if (!camInit) { camX = tx; camZ = tz; camInit = true; }
         float k = 1f - (float) Math.exp(-dt * 3.2f);
         camX += (tx - camX) * k;
         camZ += (tz - camZ) * k;
-        Mat4.lookAt(view, camX, 7.4f, camZ - 8.4f, camX * 0.92f, 0f, camZ + 2.4f);
+        float ck = 1f + 0.55f * (Math.max(s.SX, s.SZ) - 1f);           // nel campo grande la camera sta più alta e più indietro
+        Mat4.lookAt(view, camX, 7.4f * ck, camZ - 8.4f * ck, camX * 0.92f, 0f, camZ + 2.4f);
         Mat4.perspective(proj, 48f, aspect, 0.3f, 600f);
         g.begin(view, proj, 0.95f, 0.86f, 0.7f, 70f, 280f, 0.75f);
         g.grade(1.06f, 0.99f, 0.88f);
@@ -90,7 +95,7 @@ public final class SoccerScene {
         g.draw(posts, id, 1, 1, 1, 1, 0);
         for (int sgn = -1; sgn <= 1; sgn += 2) {
             Mat4.setIdentity(m);
-            Mat4.translate(m, 0, 0, sgn * Soccer.HZ);
+            Mat4.translate(m, 0, 0, sgn * s.HZ);
             if (sgn < 0) Mat4.rotateY(m, (float) Math.PI);
             g.draw(goal, m, 1, 1, 1, 1, 0.1f);
             g.draw(goalNet, m, 1, 1, 1, 1, 0.15f);
@@ -98,7 +103,7 @@ public final class SoccerScene {
         for (int i = 0; i < 4; i++) {
             float fx = (i & 1) == 0 ? -1 : 1, fz = (i & 2) == 0 ? -1 : 1;
             Mat4.setIdentity(m);
-            Mat4.translate(m, fx * (Soccer.HX + 2f), 0, fz * (Soccer.HZ + 2f));
+            Mat4.translate(m, fx * (s.HX + 2f), 0, fz * (s.HZ + 2f));
             Mat4.rotateY(m, (float) Math.atan2(-fx, -fz));
             g.draw(flood, m, 1, 1, 1, 1, 0);
             g.draw(lamps, m, 1, 1, 1, 1, 1);

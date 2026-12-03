@@ -7,7 +7,7 @@ import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
 
-/** Calcetto nella savana: si apre direttamente la partita, robot contro babbuini. */
+/** Calcetto nella savana: robot contro babbuini; si parte dal menu dei campi. */
 public class MainActivity extends Activity {
     private MatchView match;
 
@@ -24,6 +24,13 @@ public class MainActivity extends Activity {
         match = new MatchView(this);
         setContentView(match);
         hideSystemBars();
+    }
+
+    /** Il tasto indietro riporta al menu dei campi; dal menu chiude il gioco. */
+    @Override
+    @SuppressWarnings("deprecation")
+    public void onBackPressed() {
+        if (!match.back()) super.onBackPressed();
     }
 
     @Override

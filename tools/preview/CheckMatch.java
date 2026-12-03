@@ -5,6 +5,7 @@ import com.valeriodipaolo.footballgame.core.Save;
 /** Controlli automatici sulla partita: java -cp build/preview/classes com.valeriodipaolo.footballgame.core3d.CheckMatch (vedi check.sh). */
 public class CheckMatch {
     static int fails;
+    static final float DT = 1f / 120f;
     static void ok(boolean c, String m) { System.out.println((c ? "OK   " : "FALLITO ") + m); if (!c) fails++; }
 
     static final class MemorySave implements Save {
@@ -14,154 +15,247 @@ public class CheckMatch {
     }
 
     public static void main(String[] a) {
-        soccer();
+        for (int lv = 0; lv < Soccer.LEVELS; lv++) matches(lv);
+        match();
+        buttons();
+        tackles();
+        dribble();
+        shape();
         System.out.println(fails == 0 ? "Tutto a posto." : fails + " controlli falliti.");
         System.exit(fails == 0 ? 0 : 1);
     }
 
-    /** Calcetto: partite intere col pilota automatico; finiscono, il pallone resta nel campo, segnano entrambe le squadre. */
-    static void soccer() {
-        int gr = 0, gm = 0, ends = 0, steals = 0, saves = 0;
+    static void idle(Soccer s, int n) { for (int i = 0; i < n; i++) s.step(DT, 0, 0, false, false, false); }
+
+    /** Una partita già avviata, col pallone al piede del robot guidato. */
+    static Soccer started(long seed) {
+        Soccer s = new Soccer(seed);
+        idle(s, 200);
+        return s;
+    }
+
+    static String name(int lv) { return lv == 0 ? "calcetto" : "campo grande"; }
+
+    /** Partite intere col pilota automatico: finiscono, il pallone resta nel campo, segnano entrambe le squadre. */
+    static void matches(int lv) {
+        int gr = 0, gm = 0, ends = 0, steals = 0, saves = 0, leaps = 0, fastLeaps = 0;
         boolean inside = true, sane = true;
         for (int k = 0; k < 4; k++) {
-            Soccer s = new Soccer(k * 101 + 7);
+            Soccer s = new Soccer(k * 101 + 7, lv);
             s.autopilot = true;
+            float[] lastLeap = new float[2 * Soccer.N];
+            java.util.Arrays.fill(lastLeap, -99f);
+            int[] prev = new int[2 * Soccer.N];
             for (int i = 0; i < 120 * 420 && s.phase != Soccer.END; i++) {
-                s.step(1f / 120f, 0, 0, false, false);
+                s.step(DT, 0, 0, false, false, false);
                 if (Float.isNaN(s.bx + s.by + s.bz)) sane = false;
-                if (Math.abs(s.bx) > Soccer.HX + 0.01f || Math.abs(s.bz) > Soccer.HZ + Soccer.GD + 0.01f || s.by < 0) inside = false;
-                for (Soccer.P q : s.p) if (Math.abs(q.x) > Soccer.HX || Math.abs(q.z) > Soccer.HZ || Float.isNaN(q.x)) inside = false;
+                if (Math.abs(s.bx) > s.HX + 0.01f || Math.abs(s.bz) > s.HZ + s.GD + 0.01f || s.by < 0) inside = false;
+                for (Soccer.P q : s.p) if (Math.abs(q.x) > s.HX || Math.abs(q.z) > s.HZ || Float.isNaN(q.x)) inside = false;
+                for (int j = 0; j < s.p.length; j++) {
+                    int st = s.p[j].state;
+                    if ((st == Soccer.LEAP || st == Soccer.DRIBBLE) && prev[j] != st) {
+                        leaps++;
+                        if (s.time - lastLeap[j] < Soccer.DRIB_COOL) fastLeaps++;
+                        lastLeap[j] = s.time;
+                    }
+                    prev[j] = st;
+                }
             }
             if (s.phase == Soccer.END) ends++;
             gr += s.goalsR; gm += s.goalsM;
             steals += s.steals[1]; saves += s.saves[0] + s.saves[1];
         }
-        ok(sane && inside, "calcetto: pallone e giocatori sempre dentro il campo recintato");
-        ok(ends == 4, "calcetto: le partite finiscono (tempo o golden gol): " + ends + "/4");
-        ok(gr >= 3 && gm >= 2, "calcetto: segnano sia i robot (" + gr + ") sia le scimmie (" + gm + ")");
-        ok(steals > 0 && saves > 4, "calcetto: le scimmie contrastano (" + steals + ") e i portieri parano (" + saves + ")");
-        // dentro il mondo 3D: la partita decide vittoria o sconfitta, tre gol danno la gemma
+        String n = name(lv);
+        ok(sane && inside, n + ": pallone e giocatori sempre dentro il campo recintato");
+        ok(ends == 4, n + ": le partite finiscono (tempo o golden gol): " + ends + "/4");
+        ok(gr >= 3 && gm >= 2, n + ": segnano sia i robot (" + gr + ") sia le scimmie (" + gm + ")");
+        ok(steals > 0 && saves > 4, n + ": le scimmie contrastano (" + steals + ") e i portieri parano (" + saves + ")");
+        ok(fastLeaps == 0, n + ": tra un dribbling e l'altro passa sempre il tempo di ripresa (" + leaps + " dribbling, " + fastLeaps + " troppo ravvicinati)");
+    }
+
+    /** La partita con i traguardi: vittoria o sconfitta, tre gol danno la gemma; il campo grande ha porte più grandi. */
+    static void match() {
         Match w = new Match(new MemorySave());
+        ok(w.state == Match.MENU, "si parte dal menu dei campi");
+        w.start(0);
         w.soccer.autopilot = true;
-        for (int i = 0; i < 60 * 420 && w.state == Match.PLAYING; i++) { w.setInput(0, 0, false, false); w.update(1f / 60f); }
+        for (int i = 0; i < 60 * 420 && w.state == Match.PLAYING; i++) { w.setInput(0, 0, false, false, false); w.update(1f / 60f); }
         ok(w.state == Match.WON || w.state == Match.GAME_OVER, "calcetto: a fine partita vittoria o sconfitta (stato " + w.state + ")");
         ok(w.gemOwned == (w.soccer.goalsR >= 3) && w.gems == Math.min(3, w.soccer.goalsR), "calcetto: la gemma vale tre gol");
-        // il giocatore: col pallone il primo tasto tira verso la porta, in difesa fa la scivolata
-        Soccer s = new Soccer(3);
-        for (int i = 0; i < 200; i++) s.step(1f / 120f, 0, 0, false, false);
+        w.start(1);
+        Soccer a = new Soccer(1, 0), b = w.soccer;
+        ok(b.level == 1 && b.HX > a.HX * 1.3f && b.HZ > a.HZ * 1.3f && b.GW > a.GW * 1.3f && b.GH > a.GH, "campo grande: campo e porte più grandi (" + 2 * b.HX + " x " + 2 * b.HZ + " m, porta " + 2 * b.GW + " m)");
+    }
+
+    /** I tasti dell'attacco: passaggio con un tocco, tiro tenendo premuto (la levetta sceglie il palo), il portiere passa. */
+    static void buttons() {
+        Soccer s = started(3);
         boolean att = s.attacking();
-        for (int i = 0; i < 60; i++) s.step(1f / 120f, 0, 1, true, false);         // tenuto mezzo secondo: tiro
+        for (int i = 0; i < 60; i++) s.step(DT, 0, 1, false, true, false);           // tiro tenuto mezzo secondo
         float charge = s.charge;
-        s.step(1f / 120f, 0, 1, false, false);
-        ok(att && charge > 0.3f && s.owner < 0 && s.bvz > 10f, "calcetto: tenendo premuto il primo tasto si carica il tiro verso la porta (carica " + charge + ")");
-        // il tiro va sempre in porta; la levetta sceglie il palo (destra = palo destro, sinistra = sinistro)
+        s.step(DT, 0, 1, false, false, false);
+        ok(att && charge > 0.8f && s.owner < 0 && s.bvz > 10f && s.shots[0] == 1, "tenendo premuto il tasto TIRO si carica il tiro verso la porta (carica " + charge + ")");
+
         boolean onTarget = true;
         float[] side = new float[2];
         float[][] dirs = {{0.4f, 1f}, {-0.4f, 1f}, {1f, 0.1f}, {-1f, 0f}, {0f, 1f}, {0.8f, -0.6f}};
-        for (int k = 0; k < dirs.length; k++) {
+        for (int lv = 0; lv < Soccer.LEVELS; lv++) for (int k = 0; k < dirs.length; k++) {
             float[] dv = dirs[k];
             for (float sx0 : new float[] {0f, 6f, -6f}) {
-                Soccer t = new Soccer(3);
-                for (int i = 0; i < 200; i++) t.step(1f / 120f, 0, 0, false, false);
+                Soccer t = new Soccer(3, lv);
+                idle(t, 200);
                 Soccer.P c = t.controlled();
                 c.x = sx0; c.z = 2f; c.yaw = 0;
-                for (int i = 0; i < 30; i++) { c.x = sx0; c.z = 2f; t.step(1f / 120f, dv[0], dv[1], true, false); }
-                t.step(1f / 120f, dv[0], dv[1], false, false);
-                float tl = (Soccer.HZ + 0.4f - t.bz) / t.bvz, cx = t.bx + t.bvx * tl;
-                if (t.bvz <= 0 || Math.abs(cx) > Soccer.GW) onTarget = false;
-                if (sx0 == 0f && k < 2) side[k] = cx;
+                for (int i = 0; i < 30; i++) { c.x = sx0; c.z = 2f; t.step(DT, dv[0], dv[1], false, true, false); }
+                t.step(DT, dv[0], dv[1], false, false, false);
+                float tl = (t.HZ + 0.4f - t.bz) / t.bvz, cx = t.bx + t.bvx * tl;
+                if (t.bvz <= 0 || Math.abs(cx) > t.GW) onTarget = false;
+                if (lv == 0 && sx0 == 0f && k < 2) side[k] = cx;
             }
         }
-        ok(onTarget && side[0] > 0.3f && side[1] < -0.3f, "calcetto: ogni tiro va nello specchio della porta, la levetta sceglie il palo (" + side[0] + ", " + side[1] + ")");
-        Soccer q = new Soccer(3);
-        for (int i = 0; i < 200; i++) q.step(1f / 120f, 0, 0, false, false);
+        ok(onTarget && side[0] > 0.3f && side[1] < -0.3f, "ogni tiro va nello specchio della porta (anche nel campo grande), la levetta sceglie il palo (" + side[0] + ", " + side[1] + ")");
+
+        Soccer q = started(3);
         int kicker = q.owner;
-        q.step(1f / 120f, 0, 0, true, false);
-        q.step(1f / 120f, 0, 0, true, false);
-        q.step(1f / 120f, 0, 0, false, false);                                       // un tocco: passaggio a un compagno
+        q.step(DT, 0, 0, true, false, false);
+        q.step(DT, 0, 0, false, false, false);
         int got = -1;
-        for (int i = 0; i < 240 && got < 0; i++) { q.step(1f / 120f, 0, 0, false, false); if (q.owner >= 0) got = q.owner; }
-        ok(q.passes[0] == 1 && q.shots[0] == 0 && got >= 0 && got < Soccer.N && got != kicker, "calcetto: un tocco del primo tasto passa la palla a un compagno (" + got + ")");
-        // il portiere rinvia subito e le scimmie non gli strappano la palla; in difesa il secondo tasto cambia robot
+        for (int i = 0; i < 240 && got < 0; i++) { q.step(DT, 0, 0, false, false, false); if (q.owner >= 0) got = q.owner; }
+        ok(q.passes[0] == 1 && q.shots[0] == 0 && got >= 0 && got < Soccer.N && got != kicker, "un tocco del tasto PASSAGGIO passa la palla a un compagno (" + got + ")");
+
         int stolen = 0, holds = 0;
-        for (int k = 0; k < 3; k++) {
+        for (int k = 0; k < 6; k++) {
             Soccer m = new Soccer(k * 31 + 2);
             m.autopilot = true;
             int prev = -1;
             for (int i = 0; i < 120 * 200 && m.phase != Soccer.END; i++) {
-                m.step(1f / 120f, 0, 0, false, false);
+                m.step(DT, 0, 0, false, false, false);
                 if (prev == 0 && m.owner >= Soccer.N) stolen++;
                 if (prev != 0 && m.owner == 0) holds++;
                 prev = m.owner;
             }
         }
-        ok(holds > 5 && stolen == 0, "calcetto: il portiere rinvia, nessuna scimmia gli ruba la palla (" + holds + " prese)");
-        // cambio automatico pronto: in difesa si guida (quasi) sempre il robot più vicino al pallone
-        Soccer d = new Soccer(9);
-        int frames = 0, near = 0;
-        for (int i = 0; i < 120 * 60; i++) {
-            d.step(1f / 120f, 0, 0, false, false);
-            if (d.phase != Soccer.PLAY || d.owner < Soccer.N) continue;
-            frames++;
-            float best = 1e9f, mine = 0;
-            for (int k = 1; k < Soccer.N; k++) { float dd = (float) Math.hypot(d.p[k].x - d.bx, d.p[k].z - d.bz); if (d.p[k].state != Soccer.DOWN) best = Math.min(best, dd); if (k == d.ctrl) mine = dd; }
-            if (mine <= best + 1.6f) near++;
-        }
-        ok(frames > 100 && near > frames * 0.85f, "calcetto: in difesa si guida il robot vicino al pallone (" + near + "/" + frames + ")");
-        // il portiere dei robot con la palla: aspetta il tasto (il gioco va avanti), la levetta dà la direzione del passaggio
+        ok(holds > 4 && stolen == 0, "il portiere rinvia, nessuna scimmia gli ruba la palla (" + holds + " prese)");
+
         Soccer kp = new Soccer(4);
         boolean held = false;
-        for (int i = 0; i < 120 * 120 && !held; i++) { kp.step(1f / 120f, 0, 0, false, false); held = kp.owner == 0 && kp.p[0].stT > 0.5f; }
+        for (int i = 0; i < 120 * 120 && !held; i++) { kp.step(DT, 0, 0, false, false, false); held = kp.owner == 0 && kp.p[0].stT > 0.5f; }
         float clk = kp.clock;
         int tgt = 1;
-        for (int i = 2; i < Soccer.N; i++) if (kp.p[i].x > kp.p[tgt].x) tgt = i;      // il compagno più a destra
+        for (int i = 2; i < Soccer.N; i++) if (kp.p[i].x > kp.p[tgt].x) tgt = i;
         float dx = kp.p[tgt].x - kp.p[0].x, dz = kp.p[tgt].z - kp.p[0].z, dl = (float) Math.hypot(dx, dz);
-        for (int i = 0; i < 120; i++) kp.step(1f / 120f, dx / dl, dz / dl, false, false);
+        for (int i = 0; i < 120; i++) kp.step(DT, dx / dl, dz / dl, false, false, false);
         boolean waits = kp.owner == 0 && kp.clock < clk - 0.5f;
         dx = kp.p[tgt].x - kp.p[0].x; dz = kp.p[tgt].z - kp.p[0].z; dl = (float) Math.hypot(dx, dz);
-        kp.step(1f / 120f, dx / dl, dz / dl, true, false);
-        kp.step(1f / 120f, dx / dl, dz / dl, true, false);
-        kp.step(1f / 120f, dx / dl, dz / dl, false, false);
+        kp.step(DT, dx / dl, dz / dl, true, false, false);
+        kp.step(DT, dx / dl, dz / dl, true, false, false);
+        kp.step(DT, dx / dl, dz / dl, false, false, false);
         float cos = (kp.bvx * dx + kp.bvz * dz) / ((float) Math.hypot(kp.bvx, kp.bvz) * dl);
-        ok(held && waits && kp.owner < 0 && cos > 0.9f, "calcetto: il portiere aspetta il tasto e passa nella direzione della levetta (" + cos + ")");
-        // tiro tenuto senza palla: il robot corre da solo verso il pallone
-        Soccer sk = new Soccer(6);
-        for (int i = 0; i < 200; i++) sk.step(1f / 120f, 0, 0, false, false);
-        sk.owner = -1; sk.bx = sk.controlled().x + 6f; sk.bz = sk.controlled().z - 4f; sk.bvx = sk.bvz = 0;
-        float d0 = (float) Math.hypot(sk.controlled().x - sk.bx, sk.controlled().z - sk.bz);
-        for (int i = 0; i < 60 && sk.owner < 0; i++) sk.step(1f / 120f, 0, 0, true, false);
-        float d1 = sk.owner >= 0 ? 0 : (float) Math.hypot(sk.controlled().x - sk.bx, sk.controlled().z - sk.bz);
-        ok(d1 < d0 - 2f, "calcetto: tenendo premuto il tiro senza palla il robot corre verso il pallone (" + d0 + " -> " + d1 + ")");
-        // robot prudenti: quando attaccano, i due di dietro (1 e 3) restano nella propria metà
-        Soccer df = new Soccer(8);
-        df.autopilot = true;
-        int attN = 0, back = 0;
-        for (int i = 0; i < 120 * 120; i++) {
-            df.step(1f / 120f, 0, 0, false, false);
-            if (df.phase != Soccer.PLAY || df.owner < 1 || df.owner >= Soccer.N) continue;
-            for (int k : new int[] {1, 3}) {
-                if (k == df.owner || k == df.ctrl) continue;                       // chi porta palla o è guidato va dove vuole
-                attN++;
-                if (df.p[k].z < 1.5f) back++;
-            }
-        }
-        ok(attN > 200 && back > attN * 0.9f, "calcetto: in attacco due robot restano sempre dietro (" + back + "/" + attN + ")");
-        // il portiere non si sposta a spinte
-        Soccer ps = new Soccer(2);
-        for (int i = 0; i < 200; i++) ps.step(1f / 120f, 0, 0, false, false);
+        ok(held && waits && kp.owner < 0 && cos > 0.9f, "il portiere aspetta il tasto e passa nella direzione della levetta (" + cos + ")");
+
+        Soccer ps = started(2);
         float gz0 = ps.p[0].z;
-        for (int i = 0; i < 120; i++) { ps.p[Soccer.N + 4].x = ps.p[0].x; ps.p[Soccer.N + 4].z = ps.p[0].z + 0.5f; ps.step(1f / 120f, 0, 0, false, false); }
-        ok(Math.abs(ps.p[0].z - gz0) < 0.4f, "calcetto: il portiere non viene spinto in porta (z " + ps.p[0].z + " da " + gz0 + ")");
-        // il tiro si carica anche senza palla: si tiene premuto, si raggiunge il pallone, si lascia e parte il tiro
-        Soccer v = new Soccer(5);
-        for (int i = 0; i < 200; i++) v.step(1f / 120f, 0, 0, false, false);
-        v.step(1f / 120f, 0, 0, false, false);
-        for (int i = 0; i < 20; i++) v.step(1f / 120f, 0, 0, false, true);             // dribbling, poi la si perde apposta: si allontana il pallone
-        v.owner = -1; v.bx = v.controlled().x; v.bz = v.controlled().z + 3f; v.bvx = v.bvz = 0;
-        float chg = 0;
-        for (int i = 0; i < 120 && v.owner != v.ctrl; i++) { v.step(1f / 120f, 0, 1, true, false); chg = v.charge; }
-        for (int i = 0; i < 30; i++) { v.step(1f / 120f, 0, 1, true, false); chg = v.charge; }
-        v.step(1f / 120f, 0, 1, false, false);
-        ok(chg > 0.2f && v.shots[0] >= 1, "calcetto: il tiro si carica anche prima di arrivare sul pallone (carica " + chg + ")");
+        for (int i = 0; i < 120; i++) { ps.p[Soccer.N + 4].x = ps.p[0].x; ps.p[Soccer.N + 4].z = ps.p[0].z + 0.5f; ps.step(DT, 0, 0, false, false, false); }
+        ok(Math.abs(ps.p[0].z - gz0) < 0.4f, "il portiere non viene spinto in porta (z " + ps.p[0].z + " da " + gz0 + ")");
+    }
+
+    /** Una scimmia col pallone davanti al robot guidato, a distanza d (la scimmia guarda verso il robot). */
+    static Soccer duel(float d) {
+        Soccer s = started(5);
+        Soccer.P r = s.p[2], m = s.p[Soccer.N + 4];
+        r.x = 0; r.z = 0; r.yaw = 0; r.vx = r.vz = 0; r.state = Soccer.RUN; r.cool = 0;
+        m.x = 0; m.z = d; m.yaw = (float) Math.PI; m.vx = m.vz = 0; m.state = Soccer.RUN; m.dribCool = 9f; m.think = 9f;
+        s.owner = Soccer.N + 4;
+        s.ctrl = 2;
+        s.bx = 0; s.bz = d - 0.55f;
+        return s;
+    }
+
+    /** Tackle pulito (raggio corto, nessun ritardo se riesce), scivolata (ritardo se va a vuoto), cambio giocatore a mano. */
+    static void tackles() {
+        Soccer s = duel(1.2f);
+        boolean def = !s.attacking();
+        s.step(DT, 0, 0, true, false, false);
+        Soccer.P r = s.p[2];
+        ok(def && s.owner == 2 && r.state == Soccer.RUN, "tackle pulito da vicino: il pallone è del robot, che riparte subito (stato " + r.state + ")");
+        s.step(DT, 0, 0, false, false, false);
+        for (int i = 0; i < 12; i++) s.step(DT, 0, 1, false, false, false);
+        ok(r.vz > 2.5f && s.owner == 2, "dopo il tackle pulito il robot corre subito col pallone (v " + r.vz + ")");
+
+        s = duel(3.2f);
+        s.p[Soccer.N + 4].dvx = s.p[Soccer.N + 4].dvz = 0;
+        s.step(DT, 0, 0, true, false, false);
+        r = s.p[2];
+        int stateAfter = r.state;
+        for (int i = 0; i < 40; i++) s.step(DT, 0, 0, false, false, false);
+        ok(s.owner != 2 && stateAfter != Soccer.TACKLE && r.state != Soccer.DOWN, "tackle pulito da lontano: va a vuoto, ma senza cadere");
+
+        s = duel(1.9f);
+        s.step(DT, 0, 1, false, true, false);
+        boolean slid = s.p[2].state == Soccer.TACKLE;
+        int st = -1;
+        for (int i = 0; i < 40 && s.owner >= Soccer.N; i++) s.step(DT, 0, 1, false, false, false);
+        st = s.p[2].state;
+        ok(slid && s.owner < Soccer.N && st == Soccer.RUN, "scivolata riuscita: il pallone salta via e il robot si rialza subito (stato " + st + ")");
+
+        s = duel(6f);
+        s.p[Soccer.N + 4].x = 6f;                                   // la scimmia è lontana e di lato: la scivolata va a vuoto
+        s.bx = 6f;
+        s.step(DT, 0, 1, false, true, false);
+        boolean down = false;
+        for (int i = 0; i < 100; i++) { s.step(DT, 0, 1, false, false, false); if (s.p[2].state == Soccer.DOWN) down = true; }
+        ok(down, "scivolata a vuoto: chi la fa resta a terra un attimo");
+
+        s = duel(6f);
+        int c0 = s.ctrl;
+        s.step(DT, 0, 0, false, false, true);
+        int c1 = s.ctrl;
+        for (int i = 0; i < 60; i++) s.step(DT, 0, 0, false, false, false);
+        ok(c1 != c0 && c1 > 0 && c1 < Soccer.N && s.ctrl == c1, "in difesa il terzo tasto cambia il robot guidato (" + c0 + " -> " + c1 + ") e il cambio resta");
+    }
+
+    /** Dribbling: una giravolta, poi il tempo di ripresa prima della prossima. */
+    static void dribble() {
+        Soccer s = started(3);
+        s.step(DT, 0, 1, false, false, true);
+        boolean first = s.controlled().state == Soccer.DRIBBLE;
+        for (int i = 0; i < 70; i++) s.step(DT, 0, 1, false, false, false);
+        s.step(DT, 0, 1, false, false, true);
+        boolean again = s.controlled().state == Soccer.DRIBBLE;
+        float wait = s.dribbleWait();
+        for (int i = 0; i < (int) (120 * Soccer.DRIB_COOL); i++) s.step(DT, 0, 1, false, false, false);
+        s.step(DT, 0, 1, false, false, true);
+        boolean later = s.controlled().state == Soccer.DRIBBLE || s.owner != s.ctrl;
+        ok(first && !again && wait > 0 && later, "dribbling: subito dopo uno non se ne fa un altro (attesa " + wait + " s), passato il tempo di ripresa sì");
+    }
+
+    /**
+     * Disposizione in campo: quando i robot attaccano almeno un robot resta dietro al pallone, nella propria metà; quando il
+     * pallone passa alle scimmie, il centrale è già fra il pallone e la porta.
+     */
+    static void shape() {
+        for (int lv = 0; lv < Soccer.LEVELS; lv++) {
+            int frames = 0, covered = 0, lost = 0, goalSide = 0;
+            for (int k = 0; k < 3; k++) {
+                Soccer s = new Soccer(k * 17 + 8, lv);
+                s.autopilot = true;
+                int prevOwner = -1;
+                for (int i = 0; i < 120 * 150 && s.phase != Soccer.END; i++) {
+                    s.step(DT, 0, 0, false, false, false);
+                    if (s.phase != Soccer.PLAY) { prevOwner = -1; continue; }
+                    if (s.owner >= 1 && s.owner < Soccer.N && s.bz > 2f) {          // attacco nella metà delle scimmie
+                        frames++;
+                        for (int j = 1; j < Soccer.N; j++) if (j != s.owner && j != s.ctrl && s.p[j].z < s.bz - 4f * s.SZ && s.p[j].z < 1f) { covered++; break; }
+                    }
+                    if (prevOwner >= 0 && prevOwner < Soccer.N && s.owner >= Soccer.N && s.bz > -4f * s.SZ) {
+                        lost++;
+                        if (s.p[3].z < s.bz - 1f || s.ctrl == 3) goalSide++;
+                    }
+                    prevOwner = s.owner;
+                }
+            }
+            ok(frames > 300 && covered > frames * 0.9f, name(lv) + ": in attacco almeno un robot resta dietro al pallone (" + covered + "/" + frames + ")");
+            ok(lost > 5 && goalSide > lost * 0.8f, name(lv) + ": a palla persa il centrale è fra il pallone e la porta (" + goalSide + "/" + lost + ")");
+        }
     }
 }

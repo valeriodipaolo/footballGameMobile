@@ -232,9 +232,9 @@ final class SoccerModels {
     }
 
     /** Porta vista dal campo, con la linea di porta a z = 0 e la rete verso +z (per l'altra porta si ruota di mezzo giro). */
-    static Mesh goalFrame() {
+    static Mesh goalFrame(Soccer f) {
         MeshBuilder b = new MeshBuilder();
-        float gw = Soccer.GW, gh = Soccer.GH, gd = Soccer.GD, r = 0.065f;
+        float gw = f.GW, gh = f.GH, gd = f.GD, r = 0.065f;
         b.color(250, 250, 250);
         for (int s = -1; s <= 1; s += 2) b.cylinder(s * (gw + r), 0, gh + r, 0, r, r, 12, true, false);
         FoeModels.tube(b, -gw - 2 * r, gh + r, 0, gw + 2 * r, gh + r, 0, r, r, 12, FoeModels.flat(new float[] {0.98f, 0.98f, 0.98f}));
@@ -251,10 +251,10 @@ final class SoccerModels {
     }
 
     /** Rete della porta: maglie di filo bianco sul fondo, sui lati e sopra. */
-    static Mesh goalNet() {
+    static Mesh goalNet(Soccer f) {
         MeshBuilder b = new MeshBuilder();
         b.color(214, 216, 218);
-        float gw = Soccer.GW + 0.05f, gh = Soccer.GH, gd = Soccer.GD, st = 0.16f, w = 0.009f;
+        float gw = f.GW + 0.05f, gh = f.GH, gd = f.GD, st = 0.16f, w = 0.009f;
         for (float x = -gw; x <= gw + 1e-3f; x += st) {
             strand(b, x, 0, gd, x, gh * 0.85f, gd, w);                                   // fondo
             strand(b, x, gh, 0.02f, x, gh * 0.85f, gd, w);                                // tetto
@@ -272,16 +272,16 @@ final class SoccerModels {
     }
 
     /** Sponde: pannelli alti poco meno di un metro tutto attorno, con la luce delle porte libera. */
-    static Mesh boards() {
+    static Mesh boards(Soccer f) {
         MeshBuilder b = new MeshBuilder();
-        float hx = Soccer.HX, hz = Soccer.HZ, h = Soccer.BOARD, th = 0.12f, pw = 2f;
+        float hx = f.HX, hz = f.HZ, h = Soccer.BOARD, th = 0.12f, pw = 2f;
         int n = 0;
         for (float x = -hx; x < hx - 1e-3f; x += pw, n++) {
             for (int s = -1; s <= 1; s += 2) {
                 float x0 = x, x1 = x + pw;
-                if (x1 > -Soccer.GW - 0.15f && x0 < Soccer.GW + 0.15f) {           // la porta interrompe la sponda
-                    if (x0 < -Soccer.GW - 0.15f) panel(b, x0, -Soccer.GW - 0.15f, s * (hz + th / 2), true, h, th, n);
-                    if (x1 > Soccer.GW + 0.15f) panel(b, Soccer.GW + 0.15f, x1, s * (hz + th / 2), true, h, th, n);
+                if (x1 > -f.GW - 0.15f && x0 < f.GW + 0.15f) {           // la porta interrompe la sponda
+                    if (x0 < -f.GW - 0.15f) panel(b, x0, -f.GW - 0.15f, s * (hz + th / 2), true, h, th, n);
+                    if (x1 > f.GW + 0.15f) panel(b, f.GW + 0.15f, x1, s * (hz + th / 2), true, h, th, n);
                     continue;
                 }
                 panel(b, x0, x1, s * (hz + th / 2), true, h, th, n);
@@ -305,9 +305,9 @@ final class SoccerModels {
     }
 
     /** Recinzione: pali verdi ogni quattro metri e rete scura alta sopra le sponde (il pallone non esce). */
-    static Mesh cagePosts() {
+    static Mesh cagePosts(Soccer f) {
         MeshBuilder b = new MeshBuilder();
-        float hx = Soccer.HX + 0.18f, hz = Soccer.HZ + 0.18f, top = 4.6f;
+        float hx = f.HX + 0.18f, hz = f.HZ + 0.18f, top = 4.6f;
         b.color(34, 74, 48);
         for (float x = -hx; x <= hx + 1e-3f; x += (2 * hx) / 5f) b.cylinder(x, 0, top, hz, 0.05f, 0.05f, 8, true, false);     // il lato vicino alla camera resta libero
         for (float z = -hz + (2 * hz) / 8f; z <= hz + 1e-3f; z += (2 * hz) / 8f) for (int s = -1; s <= 1; s += 2) b.cylinder(s * hx, 0, top, z, 0.05f, 0.05f, 8, true, false);
@@ -317,10 +317,10 @@ final class SoccerModels {
     }
 
     /** Rete della recinzione; il lato vicino alla camera (dietro la porta dei robot) resta senza, per vedere bene il campo. */
-    static Mesh cageNet() {
+    static Mesh cageNet(Soccer f) {
         MeshBuilder b = new MeshBuilder();
         b.color(30, 36, 34);
-        float hx = Soccer.HX + 0.2f, hz = Soccer.HZ + 0.2f, y0 = Soccer.BOARD + 0.05f, top = 4.6f, st = 0.45f, w = 0.012f;
+        float hx = f.HX + 0.2f, hz = f.HZ + 0.2f, y0 = Soccer.BOARD + 0.05f, top = 4.6f, st = 0.45f, w = 0.012f;
         for (float x = -hx; x <= hx + 1e-3f; x += st) strand(b, x, y0, hz, x, top, hz, w);
         for (float z = -hz; z <= hz + 1e-3f; z += st) for (int s = -1; s <= 1; s += 2) strand(b, s * hx, y0, z, s * hx, top, z, w);
         for (float y = y0; y <= top + 1e-3f; y += st) {
@@ -333,25 +333,25 @@ final class SoccerModels {
     }
 
     /** Linee bianche del campo: perimetro, metà campo, cerchio, aree a semicerchio e dischetti. */
-    static Mesh lines() {
+    static Mesh lines(Soccer f) {
         MeshBuilder b = new MeshBuilder();
         b.color(246, 246, 240);
-        float hx = Soccer.HX - 0.25f, hz = Soccer.HZ - 0.02f, w = 0.09f, y = 0.012f;
+        float hx = f.HX - 0.25f, hz = f.HZ - 0.02f, w = 0.09f, y = 0.012f;
         flat(b, -hx, -hz, hx, -hz, w, y); flat(b, -hx, hz, hx, hz, w, y);
         flat(b, -hx, -hz, -hx, hz, w, y); flat(b, hx, -hz, hx, hz, w, y);
         flat(b, -hx, 0, hx, 0, w, y);
-        arc(b, 0, 0, 2.8f, 0, (float) (2 * Math.PI), w, y, 48);
+        arc(b, 0, 0, 2.8f * f.SX, 0, (float) (2 * Math.PI), w, y, 48);
         disc(b, 0, 0, 0.13f, y);
         for (int s = -1; s <= 1; s += 2) {
             float gz = s * hz;
             // area: due quarti di cerchio di 5 m attorno ai pali, uniti da un tratto dritto (come nel calcio a 5)
-            float r = 5f;
+            float r = f.AREA;
             float pi = (float) Math.PI;
-            arc(b, -Soccer.GW, gz, r, s > 0 ? pi : 0.5f * pi, s > 0 ? 1.5f * pi : pi, w, y, 18);
-            arc(b, Soccer.GW, gz, r, s > 0 ? 1.5f * pi : 0, s > 0 ? 2f * pi : 0.5f * pi, w, y, 18);
-            flat(b, -Soccer.GW, gz - s * r, Soccer.GW, gz - s * r, w, y);
-            disc(b, 0, gz - s * 6f, 0.12f, y);
-            disc(b, 0, gz - s * 10f, 0.12f, y);
+            arc(b, -f.GW, gz, r, s > 0 ? pi : 0.5f * pi, s > 0 ? 1.5f * pi : pi, w, y, 18);
+            arc(b, f.GW, gz, r, s > 0 ? 1.5f * pi : 0, s > 0 ? 2f * pi : 0.5f * pi, w, y, 18);
+            flat(b, -f.GW, gz - s * r, f.GW, gz - s * r, w, y);
+            disc(b, 0, gz - s * 6f * f.SZ, 0.12f, y);
+            disc(b, 0, gz - s * 10f * f.SZ, 0.12f, y);
         }
         Mesh m = b.build(-1, false, true);
         m.castShadow = false;
@@ -383,9 +383,9 @@ final class SoccerModels {
     }
 
     /** Erba del campo a strisce (falciata a bande larghe due metri) e la savana gialla tutto attorno. */
-    static Mesh pitch() {
+    static Mesh pitch(Soccer f) {
         MeshBuilder b = new MeshBuilder();
-        float hx = Soccer.HX + 0.12f, hz = Soccer.HZ + 0.12f;
+        float hx = f.HX + 0.12f, hz = f.HZ + 0.12f;
         int n = 0;
         for (float z = -hz; z < hz - 1e-3f; z += 2f, n++) {
             float z1 = Math.min(hz, z + 2f);
@@ -394,7 +394,7 @@ final class SoccerModels {
         }
         b.color(140, 190, 112);                                         // dentro le porte
         for (int sg = -1; sg <= 1; sg += 2) {
-            float z0 = sg * hz, z1 = sg * (Soccer.HZ + Soccer.GD + 0.1f), gw = Soccer.GW + 0.1f;
+            float z0 = sg * hz, z1 = sg * (f.HZ + f.GD + 0.1f), gw = f.GW + 0.1f;
             b.quad(-gw, 0, Math.min(z0, z1), gw, 0, Math.min(z0, z1), gw, 0, Math.max(z0, z1), -gw, 0, Math.max(z0, z1), 0, 1, 0, 0, 0, 1, 0.6f);
         }
         Mesh m = b.build(Img.R3_GRASS, false, true);

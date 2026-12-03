@@ -10,8 +10,16 @@ import java.util.Random;
  * I robot attaccano verso +z, le scimmie verso -z. Logica pura, senza grafica: la disegna SoccerScene.
  */
 public final class Soccer {
-    /** Mezzo campo (x di lato, z in lunghezza), porta (mezza luce, altezza, profondità), sponda, raggio del pallone e dei giocatori. */
-    public static final float HX = 10f, HZ = 16f, GW = 1.8f, GH = 1.45f, GD = 1.1f, BOARD = 0.95f, BR = 0.2f, PR = 0.42f;
+    /** Sponda, raggio del pallone e dei giocatori (uguali in tutti i campi). */
+    public static final float BOARD = 0.95f, BR = 0.2f, PR = 0.42f;
+    /** Campi: 0 = il calcetto classico, 1 = campo grande con porte grandi. */
+    public static final int LEVELS = 2;
+    private static final float[][] FIELDS = {{10f, 16f, 1.8f, 1.45f, 1.1f}, {14f, 22f, 2.6f, 1.85f, 1.3f}};
+    /** Mezzo campo (x di lato, z in lunghezza), porta (mezza luce, altezza, profondità) del campo di questa partita. */
+    public final float HX, HZ, GW, GH, GD;
+    /** Raggio dell'area di rigore (quarti di cerchio attorno ai pali) e scala del campo rispetto a quello classico. */
+    public final float AREA, SX, SZ;
+    public final int level;
     public static final int N = 5;
     /** Durata della partita in secondi; in parità si va al golden gol. */
     public static final float MATCH = 150f;
@@ -24,6 +32,10 @@ public final class Soccer {
     static final float G = 18f;
     private static final float SPEED = 6.2f, M_SPEED = 5.8f, M_BALL = 5.3f, DRIB_SPEED = 7.2f;
     private static final float TACKLE_V = 9.5f, TACKLE_T = 0.5f, TACKLE_REACH = 1.0f;
+    /** Tackle pulito: arriva solo sul pallone a un passo, davanti; se riesce si riparte subito col pallone. */
+    static final float CLEAN_REACH = 1.25f;
+    /** Tempo di ripresa tra un dribbling e l'altro (robot e scimmie). */
+    public static final float DRIB_COOL = 1.6f;
 
     public static final class P {
         public final int team, idx;
@@ -31,6 +43,8 @@ public final class Soccer {
         public float x, z, vx, vz, yaw, runPhase, stT, y, vy;
         public int state;
         float dvx, dvz, cool, noTouch, think, downT, react = -1f, reactX, holdT;
+        /** Attesa prima del prossimo dribbling (giravolta o salto). */
+        public float dribCool;
         boolean dodged;
         final float baseX, baseF;
 
@@ -72,9 +86,16 @@ public final class Soccer {
 
     public Soccer() { this(4711); }
 
-    public Soccer(long seed) {
+    public Soccer(long seed) { this(seed, 0); }
+
+    public Soccer(long seed, int level) {
+        this.level = Math.max(0, Math.min(LEVELS - 1, level));
+        float[] f = FIELDS[this.level];
+        HX = f[0]; HZ = f[1]; GW = f[2]; GH = f[3]; GD = f[4];
+        SX = HX / 10f; SZ = HZ / 16f;
+        AREA = 5f * SZ;
         rnd.setSeed(seed);
-        float[][] base = {{0, -HZ + 0.7f}, {-4.2f, -6.5f}, {4.2f, -6.5f}, {0f, -9.5f}, {0f, -2.8f}};     // portiere, tre dietro (due ai lati e uno centrale), una punta
+        float[][] base = {{0, -HZ + 0.7f}, {-4.2f * SX, -6.5f * SZ}, {4.2f * SX, -6.5f * SZ}, {0f, -9.5f * SZ}, {0f, -2.8f * SZ}};     // portiere, tre dietro (due ai lati e uno centrale), una punta
         for (int t = 0; t < 2; t++) for (int i = 0; i < N; i++) p[t * N + i] = new P(t, i, base[i][0], base[i][1]);
         kickoff(ROBOTS);
         msg = "CALCIO D'INIZIO!";
@@ -92,8 +113,8 @@ public final class Soccer {
             q.x = wx(q, q.baseX);
             q.z = wz(q, q.baseF);
             if (!q.keeper && q.team != team) {                                             // fuori dal cerchio di centrocampo
-                q.z = wz(q, Math.min(q.baseF, -3.6f));
-                if (q.idx == 4) q.x = wx(q, 2.6f);                                         // la punta avversaria di lato, non davanti alla palla
+                q.z = wz(q, Math.min(q.baseF, -3.6f * SZ));
+                if (q.idx == 4) q.x = wx(q, 2.6f * SX);                                         // la punta avversaria di lato, non davanti alla palla
             }
             q.vx = q.vz = q.dvx = q.dvz = 0;
             q.yaw = q.team == ROBOTS ? 0 : (float) Math.PI;
@@ -114,10 +135,13 @@ public final class Soccer {
     // ------------------------------------------------------------------ passo di gioco
 
     /**
-     * jx, jy: levetta (destra, avanti); aHeld: primo tasto tenuto (passaggio con un tocco, tiro tenendolo premuto: più a lungo,
-     * più forte; in difesa cambia robot); bTap: secondo tasto appena premuto (tackle senza palla, dribbling con la palla).
+     * jx, jy: levetta (destra, avanti); b0, b1, b2: i tre tasti tenuti premuti in questo istante.
+     * Col pallone: b0 passaggio (al compagno verso cui si spinge la levetta), b1 tiro (tenendolo si carica, la levetta sceglie
+     * il palo), b2 dribbling (una giravolta che scarta i contrasti, poi DRIB_COOL secondi di ripresa).
+     * Senza pallone: b0 tackle pulito (solo da vicino; se riesce si riparte subito col pallone), b1 scivolata (arriva più
+     * lontano, ma se va a vuoto si resta a terra un attimo), b2 cambio del robot guidato.
      */
-    public void step(float dt, float jx, float jy, boolean aHeld, boolean bTap) {
+    public void step(float dt, float jx, float jy, boolean b0, boolean b1, boolean b2) {
         time += dt;
         phaseT += dt;
         if (msgT > 0) msgT -= dt;
@@ -147,11 +171,13 @@ public final class Soccer {
             }
         }
         if (kickGrace > 0) kickGrace -= dt;
-        if (autopilot) { float[] a = autoInput(dt); jx = a[0]; jy = a[1]; aHeld = a[2] > 0; bTap = a[3] > 0; }
+        if (autopilot) { float[] a = autoInput(dt); jx = a[0]; jy = a[1]; b0 = a[2] > 0; b1 = a[3] > 0; b2 = a[4] > 0; }
+        boolean d0 = b0 && !w0, d1 = b1 && !w1, d2 = b2 && !w2, u1 = !b1 && w1;
+        w0 = b0; w1 = b1; w2 = b2;
         chooseControl(dt);
         boolean keeperBall = owner == 0;                                 // il portiere dei robot ha la palla: si guida lui, i compagni si smarcano da soli
-        if (keeperBall) keeperControl(dt, jx, jy, aHeld);
-        else human(dt, jx, jy, aHeld, bTap);
+        if (keeperBall) keeperControl(dt, jx, jy, b0 || b1, b1);
+        else human(dt, jx, jy, d0, b1, d1, u1, d2);
         for (P q : p) if (q.team * N + q.idx != ctrl || q.keeper || keeperBall) ai(q, dt);
         for (P q : p) move(q, dt);
         separate();
@@ -163,6 +189,7 @@ public final class Soccer {
     private void settle(float dt) {
         for (P q : p) {
             q.dvx = q.dvz = 0;
+            if (q.state == DRIBBLE || q.state == LEAP) q.dribCool = DRIB_COOL;
             if (q.state == TACKLE || q.state == DIVE || q.state == KICK || q.state == DRIBBLE || q.state == LEAP) { q.state = RUN; q.y = 0; }
             move(q, dt);
         }
@@ -209,7 +236,7 @@ public final class Soccer {
      * Portiere dei robot con la palla in mano: lo guida il giocatore, ma può solo passare. La levetta dà la direzione, il tasto
      * la forza (un tocco: passaggio corto; tenuto: lancio lungo e alto). Se nella direzione c'è un compagno, la palla va a lui.
      */
-    private void keeperControl(float dt, float jx, float jy, boolean aHeld) {
+    private void keeperControl(float dt, float jx, float jy, boolean aHeld, boolean far) {
         P k = p[0];
         float l = (float) Math.sqrt(jx * jx + jy * jy);
         if (l > 0.3f) k.yaw = (float) Math.atan2(jx, jy);
@@ -219,7 +246,7 @@ public final class Soccer {
         if (aHeld) holdA += dt;
         charge = aHeld ? Math.max(0f, Math.min(1f, (holdA - TAP) / (CHARGE - TAP))) : 0f;
         if (!aUp || k.stT < 0.3f) return;
-        float power = holdA < TAP ? 0f : Math.min(1f, (holdA - TAP) / (CHARGE - TAP));
+        float power = far ? 1f : holdA < TAP ? 0f : Math.min(1f, (holdA - TAP) / (CHARGE - TAP));     // col tasto del tiro: lancio lungo
         float fx = (float) Math.sin(k.yaw), fz = (float) Math.cos(k.yaw);
         P mate = bestMate(k, fx, fz, 0.9f);                            // un compagno quasi in quella direzione: la palla va a lui
         float speed = 8f + 12f * power;
@@ -245,6 +272,7 @@ public final class Soccer {
 
     private void chooseControl(float dt) {
         switchCool -= dt;
+        if (manualT > 0) manualT -= dt;
         int poss = owner < 0 ? -1 : p[owner].team;
         boolean lost = poss == MONKEYS && lastPoss != MONKEYS;
         lastPoss = poss;
@@ -255,8 +283,8 @@ public final class Soccer {
         if (best < 0) return;
         float tb = reachTime(best), tc = ctrl == 0 ? 99f : reachTime(ctrl);
         if (ctrl == 0 || (lost && best != ctrl)) { ctrl = best; switchCool = 0.25f; return; }
-        boolean charging = aWas && tc < 0.5f;                                        // sta caricando il tiro e la palla è lì: non si cambia
-        if (best != ctrl && switchCool <= 0 && p[ctrl].state != TACKLE && !charging && tc > tb + 0.18f) {
+        // il cambio è soprattutto a mano (terzo tasto): da solo avviene solo se il robot guidato è fermo e molto più lontano
+        if (best != ctrl && switchCool <= 0 && manualT <= 0 && stickIdle > 0.35f && p[ctrl].state != TACKLE && tc > tb + 0.6f) {
             p[ctrl].dvx = p[ctrl].dvz = 0;
             ctrl = best;
             switchCool = 0.3f;
@@ -266,33 +294,29 @@ public final class Soccer {
 
     // ------------------------------------------------------------------ il giocatore
 
-    /** Primo tasto: sotto TAP secondi è un passaggio, poi si carica il tiro fino a pieno in CHARGE secondi. */
+    /** Primo tasto del portiere: sotto TAP secondi è un passaggio corto, poi il lancio si carica fino a pieno in CHARGE secondi. */
     static final float TAP = 0.15f, CHARGE = 0.42f;
-    /** Carica del tiro (0..1) mentre si tiene premuto il primo tasto col pallone: per la barra sopra il tasto. */
+    /** Tiro: pieno dopo SHOT_FULL secondi di tasto tenuto. */
+    static final float SHOT_FULL = 0.5f;
+    /** Carica del tiro (0..1) mentre si tiene premuto il tasto: per la barra sopra il tasto. */
     public float charge;
-    private float holdA;
-    private boolean aWas;
+    private float holdA, holdShot, manualT;
+    private boolean aWas, w0, w1, w2;
     /** Dopo un passaggio a un robot: se il giocatore non tocca la levetta, il robot va incontro al pallone da solo. */
     private float receiveT;
 
-    private void human(float dt, float jx, float jy, boolean aHeld, boolean bTap) {
+    private void human(float dt, float jx, float jy, boolean passTap, boolean shotHeld, boolean shotDown, boolean shotUp, boolean thirdTap) {
         P c = p[ctrl];
-        boolean attack = owner == ctrl;
         float l = (float) Math.sqrt(jx * jx + jy * jy);
         if (l > 1f) { jx /= l; jy /= l; l = 1f; }
         stickIdle = l < 0.2f ? stickIdle + dt : 0f;
         final float sx = jx, sy = jy, sl = l;                                         // la levetta come la tiene il giocatore: serve a mirare
-        boolean aDown = aHeld && !aWas, aUp = !aHeld && aWas;
-        aWas = aHeld;
-        if (aDown) holdA = 0;
-        if (aHeld) holdA += dt;
-        charge = aHeld ? Math.max(0f, Math.min(1f, (holdA - TAP) / (CHARGE - TAP))) : 0f;     // il tiro si carica anche prima di avere la palla
+        boolean attack = attacking();
 
-        float sp = c.state == DRIBBLE ? DRIB_SPEED : attack ? SPEED * 0.94f : SPEED;
+        float sp = c.state == DRIBBLE ? DRIB_SPEED : owner == ctrl ? SPEED * 0.94f : SPEED;
         if (receiveT > 0) receiveT -= dt;
         if (owner >= 0) receiveT = 0;
-        boolean seek = aHeld && !attack && owner != 0 && c.state == RUN;           // tiro tenuto senza palla: corre da solo sul pallone
-        if (seek || (receiveT > 0 && l < 0.2f)) {                                   // va incontro al passaggio (o al pallone)
+        if (receiveT > 0 && l < 0.2f) {                                             // va incontro al passaggio
             float best = 1e9f, ix = bx, iz = bz;
             for (int k = 0; k <= 20; k++) {
                 float t = k * 0.1f, d = (float) Math.exp(-0.5f * t), x = bx + bvx * t * d, z = bz + bvz * t * d;
@@ -300,34 +324,77 @@ public final class Soccer {
                 if (need < best) { best = need; ix = x; iz = z; }
                 if (need <= 0) break;
             }
-            if (owner >= 0 && owner != ctrl) { ix = p[owner].x + p[owner].vx * 0.3f; iz = p[owner].z + p[owner].vz * 0.3f; }
             float dx = ix - c.x, dz = iz - c.z, dl = (float) Math.sqrt(dx * dx + dz * dz);
-            if (dl > 0.2f) {
-                jx = dx / dl; jy = dz / dl; l = 1f;                                  // la levetta originale resta per mirare (sx, sy)
-            }
+            if (dl > 0.2f) { jx = dx / dl; jy = dz / dl; l = 1f; }
         }
-        if (c.state == RUN || c.state == DRIBBLE) {
+        if (c.state == RUN || c.state == DRIBBLE || c.state == KICK) {
             if (c.state == DRIBBLE && l < 0.2f) { jx = (float) Math.sin(c.yaw); jy = (float) Math.cos(c.yaw); l = 1f; }   // la giravolta porta sempre avanti
-            c.dvx = jx * sp;
-            c.dvz = jy * sp;
-        }
-        if (c.cool > 0) c.cool -= dt;
-        if (!attack && aUp && owner < 0 && c.state == RUN && dist(c.x, c.z, bx, bz) < 1.4f && by < 1.0f) {   // pallone libero a un passo: si calcia al volo
-            owner = ctrl;
-            attack = true;
+            float k = c.state == KICK ? 0.6f : 1f;                                  // durante il tocco si rallenta appena
+            c.dvx = jx * sp * k;
+            c.dvz = jy * sp * k;
         }
         if (attack) {
-            if (aUp && c.state != KICK) {
-                if (holdA < TAP) passHuman(c, sx, sy, sl);
-                else shootHuman(c, sx, sy, sl, Math.max(0.15f, Math.min(1f, (holdA - TAP) / (CHARGE - TAP))));
+            if (owner < 0 && (passTap || shotDown) && c.state == RUN) { owner = ctrl; lastTouch = ctrl; }   // pallone libero a un passo: lo si prende al volo
+            if (shotHeld && owner == ctrl) {
+                holdShot += dt;
+                charge = Math.min(1f, holdShot / SHOT_FULL);
             }
-            if (bTap && c.state == RUN && c.cool <= 0) { c.state = DRIBBLE; c.stT = 0; }
-        } else if (bTap && c.state == RUN && c.cool <= 0 && owner != 0) {
+            if (passTap && owner == ctrl && c.state != KICK) { passHuman(c, sx, sy, sl); holdShot = 0; charge = 0; }
+            else if (shotUp && owner == ctrl && holdShot > 0 && c.state != KICK) {
+                shootHuman(c, sx, sy, sl, Math.max(0.15f, Math.min(1f, holdShot / SHOT_FULL)));
+                holdShot = 0; charge = 0;
+            }
+            if (thirdTap && owner == ctrl && c.state == RUN && c.dribCool <= 0) { c.state = DRIBBLE; c.stT = 0; }
+        } else {
+            holdShot = 0;
+            charge = 0;
+            if (owner == 0) return;
             float dx = jx, dz = jy;
             if (l < 0.2f) { dx = bx - c.x; dz = bz - c.z; float dl = (float) Math.sqrt(dx * dx + dz * dz); if (dl < 1e-3f) { dx = (float) Math.sin(c.yaw); dz = (float) Math.cos(c.yaw); dl = 1; } dx /= dl; dz /= dl; }
             else { dx /= l; dz /= l; }
-            tackle(c, dx, dz);
+            if (passTap) cleanTackle(c);
+            else if (shotDown && c.state == RUN && c.cool <= 0) tackle(c, dx, dz);
+            else if (thirdTap) manualSwitch();
         }
+        if (!shotHeld) holdShot = 0;
+    }
+
+    /** Cambio a mano: si passa al robot (non portiere, non a terra) che arriva prima sul pallone, escluso quello guidato. */
+    private void manualSwitch() {
+        int best = fastestRobot(ctrl);
+        if (best < 0) return;
+        p[ctrl].dvx = p[ctrl].dvz = 0;
+        ctrl = best;
+        manualT = 1.8f;
+        switchCool = 0.3f;
+        switches++;
+    }
+
+    /**
+     * Tackle pulito: il pallone dell'avversario si prende solo se è a un passo (CLEAN_REACH) e più o meno davanti. Se riesce, chi
+     * lo fa riparte subito col pallone (nessun ritardo) e chi lo subisce inciampa; se va a vuoto è solo un tocco a vuoto di un attimo.
+     */
+    private boolean cleanTackle(P t) {
+        if (t.state != RUN || t.cool > 0 || owner < 0) return false;
+        P c = p[owner];
+        if (c.team == t.team) return false;
+        t.cool = 0.35f;
+        float dx = bx - t.x, dz = bz - t.z, d = (float) Math.sqrt(dx * dx + dz * dz);
+        if (d > 0.05f) t.yaw = (float) Math.atan2(dx, dz);
+        if (d < CLEAN_REACH && !c.immune() && c.state != HOLD) {
+            owner = idx(t);
+            lastTouch = owner;
+            longShot = false;
+            steals[t.team]++;
+            c.state = DOWN; c.stT = 0; c.downT = 0.55f; c.noTouch = 0.7f; c.vx *= 0.3f; c.vz *= 0.3f;
+            t.cool = 0.5f;
+            t.dodged = false;
+            t.think = 0.2f;
+            return true;
+        }
+        t.state = KICK;                                                // tocco a vuoto: un attimo, poi si continua
+        t.stT = 0.08f;
+        return false;
     }
 
     /** Passaggio: al compagno verso cui si spinge la levetta (o verso cui si guarda); se non c'è, al più libero. */
@@ -379,6 +446,7 @@ public final class Soccer {
     }
 
     private void release(P s) {
+        if (s.state == DRIBBLE || s.state == LEAP) s.dribCool = DRIB_COOL;     // passaggio o tiro durante il dribbling: la ripresa vale lo stesso
         owner = -1;
         s.noTouch = 0.3f;
         s.state = KICK;
@@ -459,7 +527,6 @@ public final class Soccer {
     // ------------------------------------------------------------------ intelligenza artificiale
 
     private void ai(P q, float dt) {
-        if (q.cool > 0) q.cool -= dt;
         if (q.state != RUN && q.state != DIVE && q.state != HOLD) return;
         if (q.keeper) { keeper(q, dt); return; }
         int me = idx(q);
@@ -468,30 +535,34 @@ public final class Soccer {
         if (carrier == q) { carry(q, dt); return; }
         float tx, tz;
         boolean ours = carrier != null && carrier.team == q.team;
+        float bf = carrier != null ? fwd(q, carrier.z) : fwd(q, bz);              // dove sta il pallone, "in avanti" per questa squadra
         if (carrier == null) {
             if (chaser(q.team) == me) {                           // pallone libero: il più vicino ci corre, prevedendo dove rotola
                 tx = bx + bvx * 0.35f; tz = bz + bvz * 0.35f;
                 go(q, tx, tz, spd);
                 return;
             }
-            float f = fwd(q, bz);
             tx = wx(q, q.baseX * 0.7f) + bx * 0.45f;                    // tutta la squadra scivola verso la palla
-            tz = wz(q, Math.max(-HZ + 3f, Math.min(HZ - 4f, q.baseF + f * 0.7f + 3f)));
+            float tf = Math.max(-HZ + 3f, Math.min(HZ - 4f, q.baseF + bf * 0.7f + 3f * SZ));
+            tf = Math.min(tf, backLimit(q, bf));                         // ma i difensori restano dietro al pallone
+            tz = wz(q, tf);
         } else if (ours) {                                         // la squadra attacca: gli attaccanti si allargano e salgono, i difensori coprono
-            float f = fwd(q, carrier.z);
+            float f = bf;
             // la punta va avanti; i due laterali salgono larghi a sostegno; il centrale resta dietro.
             // I robot sono più prudenti: al massimo due avanti (punta e laterale destro), due sempre dietro
             boolean striker = q.idx == 4, back = q.idx == 3 || (q.team == ROBOTS && q.idx == 1);
-            float lane = striker ? 1.8f * (float) Math.sin(time * 0.6f) : back ? (q.idx == 3 ? (q.team == ROBOTS ? 2.2f : 0f) : -2.6f)
-                    : Math.signum(q.baseX) * (4.6f + 1.0f * (float) Math.sin(time * 0.7f + q.idx));
+            float lane = striker ? 1.8f * SX * (float) Math.sin(time * 0.6f) : back ? (q.idx == 3 ? (q.team == ROBOTS ? 2.2f * SX : 0f) : -2.6f * SX)
+                    : Math.signum(q.baseX) * (4.6f + 1.0f * (float) Math.sin(time * 0.7f + q.idx)) * SX;
             tx = wx(q, lane) * 0.85f + carrier.x * 0.15f;
-            float tf = striker ? Math.min(HZ - 2.5f, f + 6f + 1.5f * (float) Math.sin(time * 0.9f)) : back ? Math.max(-HZ + 3f, Math.min(-1f, f - 7f))
+            float tf = striker ? Math.min(HZ - 2.5f, f + 6f * SZ + 1.5f * (float) Math.sin(time * 0.9f))
+                    : back ? Math.max(-HZ + 3f, Math.min(-1f, f - 7f * SZ))
                     : Math.max(-HZ + 3f, Math.min(HZ - 4f, f + 1.5f + 1.5f * (float) Math.sin(time * 0.8f + q.idx)));
+            tf = Math.min(tf, backLimit(q, f));
             tz = wz(q, tf);
             tx = wxWorld(tx);
         } else {                                                   // la squadra difende: chi è più vicino pressa, gli altri marcano
             if (kickGrace > 0 && q.team != kickTeam) {                // calcio d'inizio: gli avversari aspettano un attimo nella loro metà
-                go(q, wx(q, q.idx == 4 ? 2.6f : q.baseX), wz(q, Math.min(q.baseF, -3.6f)), spd);
+                go(q, wx(q, q.idx == 4 ? 2.6f * SX : q.baseX), wz(q, Math.min(q.baseF, -3.6f * SZ)), spd);
                 return;
             }
             int pr = presser(q.team);
@@ -502,7 +573,12 @@ public final class Soccer {
                 return;
             }
             P mark = markTarget(q, carrier);
-            if (mark != null) {
+            if (q.idx == 3) {                                        // l'ultimo uomo: sempre tra il pallone e la porta, più vicino alla porta
+                float gz = -q.dir() * HZ;
+                tx = carrier.x * 0.35f;
+                tz = carrier.z + (gz - carrier.z) * 0.45f;
+                if (mark != null && fwd(q, mark.z) < fwd(q, tz)) { tx = mark.x * 0.6f + tx * 0.4f; tz = mark.z - q.dir() * 1.2f; }
+            } else if (mark != null) {
                 float gz = -q.dir() * HZ;
                 float dx = 0 - mark.x, dz = gz - mark.z, dl = Math.max(0.1f, (float) Math.sqrt(dx * dx + dz * dz));
                 tx = mark.x + dx / dl * 1.4f;
@@ -511,8 +587,23 @@ public final class Soccer {
                 tx = carrier.x * 0.4f;
                 tz = carrier.z - q.dir() * 4f;
             }
+            // chi è rimasto davanti al pallone rientra di corsa (niente passeggiate durante il contropiede)
+            boolean behind = fwd(q, q.z) > bf - 0.5f;
+            go(q, tx, tz, behind ? spd : spd * 0.9f);
+            return;
         }
         go(q, tx, tz, spd * 0.85f);
+    }
+
+    /**
+     * Quanto può salire un giocatore rispetto al pallone (coordinata "in avanti" bf), perché la squadra non resti sguarnita:
+     * il centrale (3) sta sempre ben dietro e nella propria metà; fra i robot anche il laterale sinistro (1) resta dietro.
+     */
+    private float backLimit(P q, float bf) {
+        if (q.idx == 3) return Math.min(bf - 6f * SZ, -2.5f * SZ);
+        if (q.team == ROBOTS && q.idx == 1) return Math.min(bf - 3f * SZ, 2f * SZ);
+        if (q.team == MONKEYS && q.idx == 1) return bf + 1f;
+        return 99f;
     }
 
     private float wxWorld(float x) { return Math.max(-HX + 0.8f, Math.min(HX - 0.8f, x)); }
@@ -608,8 +699,11 @@ public final class Soccer {
         float ax = c.x + (float) Math.sin(c.yaw) * 0.7f, az = c.z + (float) Math.cos(c.yaw) * 0.7f;   // si punta al pallone, davanti a chi lo porta
         go(q, ax, az, spd * (q.team == MONKEYS ? 1f : 0.95f));
         float d = dist(q.x, q.z, bx, bz);
-        float rate = q.team == MONKEYS ? 1.3f : 0.55f;
-        if (d < 1.9f && q.cool <= 0 && !c.immune() && rnd.nextFloat() < rate * dt) {
+        if (q.cool > 0 || c.immune()) return;
+        boolean monkey = q.team == MONKEYS;
+        if (d < CLEAN_REACH * 0.95f && rnd.nextFloat() < (monkey ? 1.6f : 0.9f) * dt) {      // da vicino: tackle pulito
+            if (!cleanTackle(q)) q.cool = monkey ? 0.9f : 1.2f;
+        } else if (d > 1.2f && d < 2.0f && rnd.nextFloat() < (monkey ? 0.45f : 0.3f) * dt) {   // un po' più in là: scivolata
             float dx = bx - q.x, dz = bz - q.z, dl = Math.max(0.1f, d);
             tackle(q, dx / dl, dz / dl);
             q.cool = 1.6f;
@@ -629,7 +723,7 @@ public final class Soccer {
             press = Math.min(press, d);
             if (o.state == TACKLE && d < 2.6f && !q.dodged && q.state == RUN) {
                 q.dodged = true;
-                if (rnd.nextFloat() < 0.5f) { q.state = LEAP; q.stT = 0; q.vy = 6.5f; }      // salta oltre la scivolata
+                if (q.dribCool <= 0 && rnd.nextFloat() < 0.4f) { q.state = LEAP; q.stT = 0; q.vy = 6.5f; }     // salta oltre la scivolata (poi deve riprendersi)
             }
         }
         if (Math.abs(q.x) > HX - 2f) vx -= Math.signum(q.x) * 0.8f;
@@ -642,7 +736,7 @@ public final class Soccer {
         q.dodged = false;
         float lane = laneClear(q.x, q.z, 0, gz, 1 - q.team);
         P gk = p[(1 - q.team) * N];
-        if (dg < 6f || (dg < 11.5f && lane > 0.8f && rnd.nextFloat() < 0.55f) || (dg < 15f && lane > 1.6f && rnd.nextFloat() < 0.25f)) {
+        if (dg < 6f * SZ || (dg < 11.5f * SZ && lane > 0.8f && rnd.nextFloat() < 0.55f) || (dg < 15f && lane > 1.6f && rnd.nextFloat() < 0.25f)) {
             float aim = (gk.x > 0 ? -1 : 1) * (GW - 0.5f) + (rnd.nextFloat() - 0.5f) * 0.6f;
             shoot(q, aim, 0.3f + rnd.nextFloat() * 0.9f, 19.5f);
             return;
@@ -676,12 +770,12 @@ public final class Soccer {
             q.react -= dt;
             if (q.react <= 0) {
                 float dx = q.reactX - q.x;
-                if (Math.abs(dx) > 0.7f) { q.state = DIVE; q.stT = 0; q.vx = Math.signum(dx) * Math.min(4.5f, Math.abs(dx) / 0.32f); q.vz = 0; }
+                if (Math.abs(dx) > 0.7f) { q.state = DIVE; q.stT = 0; q.vx = Math.signum(dx) * Math.min(4.5f * Math.max(1f, GW / 1.8f * 0.85f), Math.abs(dx) / 0.32f); q.vz = 0; }
                 else tx = q.reactX;
             }
         }
         if (q.react <= 0 && q.react > -0.5f) tx = q.reactX;
-        go(q, tx, lineZ, 4.6f);
+        go(q, tx, lineZ, 4.6f * Math.max(1f, SX * 0.9f));
     }
 
     /**
@@ -728,6 +822,8 @@ public final class Soccer {
 
     private void move(P q, float dt) {
         q.stT += dt;
+        if (q.cool > 0) q.cool -= dt;
+        if (q.dribCool > 0) q.dribCool -= dt;
         if (q.noTouch > 0) q.noTouch -= dt;
         switch (q.state) {
             case TACKLE: {
@@ -753,11 +849,11 @@ public final class Soccer {
                 break;
             default: {
                 if (q.state == KICK && q.stT > 0.25f) q.state = RUN;
-                if (q.state == DRIBBLE && q.stT > 0.5f) { q.state = RUN; q.cool = 0.9f; }
+                if (q.state == DRIBBLE && q.stT > 0.5f) { q.state = RUN; q.dribCool = DRIB_COOL; }
                 if (q.state == LEAP) {
                     q.vy -= G * dt;
                     q.y += q.vy * dt;
-                    if (q.y <= 0) { q.y = 0; q.vy = 0; q.state = RUN; }
+                    if (q.y <= 0) { q.y = 0; q.vy = 0; q.state = RUN; q.dribCool = DRIB_COOL; }
                 }
                 float acc = q.state == DRIBBLE ? 14f : 10f;
                 float k = Math.min(1f, acc * dt);
@@ -814,6 +910,8 @@ public final class Soccer {
                     bvy = 1.5f;
                     c.state = DOWN; c.stT = 0; c.downT = 0.85f; c.noTouch = 0.7f;
                     steals[t.team]++;
+                    t.state = RUN; t.stT = 0; t.cool = 0.3f;                   // scivolata riuscita: ci si rialza subito e si insegue il pallone
+                    t.vx *= 0.5f; t.vz *= 0.5f;
                     lastTouch = idx(t);
                     longShot = false;
                 }
@@ -951,7 +1049,7 @@ public final class Soccer {
 
     private float[] autoInput(float dt) {
         P c = p[ctrl];
-        float[] r = new float[4];
+        float[] r = new float[5];                                  // levetta x, y, tasti 0 (passaggio/tackle), 1 (tiro/scivolata), 2 (dribbling/cambio)
         if (owner == 0) {                                          // portiere: punta il compagno più libero e passa con un tocco
             P mate = null;
             float bs = -1e9f;
@@ -962,24 +1060,26 @@ public final class Soccer {
             else if (autoHold > 0) { autoHold -= dt; r[2] = autoHold > 0 ? 1 : 0; }
             return r;
         }
-        boolean released = false;
         if (autoHold > 0) {                                        // sta caricando un tiro: tiene premuto, poi lascia
             autoHold -= dt;
-            r[2] = autoHold > 0 ? 1 : 0;
-            released = autoHold <= 0;
+            r[3] = autoHold > 0 ? 1 : 0;
+            if (owner == ctrl) { float dx = -c.x * 0.5f, dz = HZ - c.z, d = (float) Math.sqrt(dx * dx + dz * dz); r[0] = dx / d; r[1] = dz / d; }
+            return r;
         }
-        if (released) return r;
         if (owner == ctrl) {
             float dx = -c.x * 0.5f, dz = HZ - c.z, d = (float) Math.sqrt(dx * dx + dz * dz);
             r[0] = dx / d; r[1] = dz / d;
             float fz = (float) Math.cos(c.yaw);
-            if (autoHold <= 0 && d < 15f && fz > 0.5f) { autoHold = 0.55f; r[2] = 1; }
-            else if (nearestFoe(c) < 1.6f && c.cool <= 0 && rnd.nextFloat() < 0.15f) r[3] = 1;
-            else if (autoHold <= 0 && nearestFoe(c) < 1.4f && rnd.nextFloat() < 0.012f) { autoHold = dt * 0.5f; r[2] = 1; }   // passaggio
+            if (d < 15f * SZ && fz > 0.5f) { autoHold = 0.4f; r[3] = 1; }
+            else if (nearestFoe(c) < 1.6f && c.dribCool <= 0 && rnd.nextFloat() < 0.15f) r[4] = 1;
+            else if (nearestFoe(c) < 1.4f && rnd.nextFloat() < 0.012f) r[2] = 1;          // passaggio
         } else {
             float dx = bx - c.x, dz = bz - c.z, d = (float) Math.sqrt(dx * dx + dz * dz);
             if (d > 0.05f) { r[0] = dx / d; r[1] = dz / d; }
-            if (owner >= 0 && p[owner].team == MONKEYS && d < 1.7f && rnd.nextFloat() < 0.08f) r[3] = 1;
+            if (owner >= 0 && p[owner].team == MONKEYS) {
+                if (d < CLEAN_REACH && rnd.nextFloat() < 0.06f) r[2] = 1;
+                else if (d < 1.8f && rnd.nextFloat() < 0.02f) r[3] = 1;
+            }
         }
         return r;
     }
@@ -1000,6 +1100,17 @@ public final class Soccer {
     /** Il giocatore guidato in questo momento. */
     public P controlled() { return p[ctrl]; }
 
-    /** Si è in attacco (il robot guidato ha il pallone): i tasti sono tiro e dribbling, altrimenti tackle e corsa. */
-    public boolean attacking() { return owner == ctrl; }
+    /**
+     * I tasti sono quelli dell'attacco (passaggio, tiro, dribbling) se il robot guidato ha il pallone o se il pallone è libero
+     * e basso a un passo da lui; altrimenti quelli della difesa (tackle pulito, scivolata, cambio).
+     */
+    public boolean attacking() {
+        if (owner == ctrl) return true;
+        if (owner >= 0) return false;
+        P c = p[ctrl];
+        return by < 1.0f && dist(c.x, c.z, bx, bz) < 1.4f && c.state == RUN;
+    }
+
+    /** Il dribbling del robot guidato è pronto (0) o fra quanti secondi lo sarà. */
+    public float dribbleWait() { P c = p[ctrl]; return c.state == DRIBBLE ? DRIB_COOL : Math.max(0f, c.dribCool); }
 }

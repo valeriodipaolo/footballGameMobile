@@ -26,8 +26,10 @@ final class MatchView extends FrameLayout {
 
     // comandi: scritti dal thread dei tocchi, letti dal thread grafico
     private volatile float joyX, joyY;
-    private volatile boolean inPass, inTackle, tapped;
-    private final AtomicBoolean latchPass = new AtomicBoolean(), latchTackle = new AtomicBoolean();
+    private final boolean[] held = new boolean[Controls.COUNT];
+    private final AtomicBoolean[] latch = {new AtomicBoolean(), new AtomicBoolean(), new AtomicBoolean()};
+    private volatile boolean tapped, toMenu;
+    private volatile float tapX, tapY, viewW = 1, viewH = 1;
 
     MatchView(Context ctx) {
         super(ctx);
@@ -52,14 +54,28 @@ final class MatchView extends FrameLayout {
         gl.onResume();
     }
 
+    /** Il tasto indietro: dalla partita torna al menu dei campi. Restituisce false se si è già nel menu. */
+    boolean back() {
+        if (match.state == Match.MENU) return false;
+        toMenu = true;
+        return true;
+    }
+
     /** Chiamato dal thread grafico a ogni fotogramma: applica i comandi e fa avanzare la partita. */
     void step(Match m, float dt) {
+        if (toMenu) { toMenu = false; m.menu(); }
         if (tapped) {
             tapped = false;
-            m.tapRestart();
+            if (m.state == Match.MENU) {
+                int lv = Hud.menuHit(tapX, tapY, viewW, viewH);
+                if (lv >= 0) m.start(lv);
+            } else if (m.endReady()) {
+                int b = Hud.endHit(tapX, tapY, viewW, viewH);
+                if (b == 0) m.newMatch(); else if (b == 1) m.menu();
+            }
         }
-        boolean p = latchPass.getAndSet(false), t = latchTackle.getAndSet(false);
-        m.setInput(joyX, joyY, inPass || p, inTackle || t);
+        boolean b0 = latch[0].getAndSet(false) || held[0], b1 = latch[1].getAndSet(false) || held[1], b2 = latch[2].getAndSet(false) || held[2];
+        m.setInput(joyX, joyY, b0, b1, b2);
         m.update(dt);
     }
 
@@ -69,7 +85,7 @@ final class MatchView extends FrameLayout {
         private final Hud hud = new Hud();
         private int joyId = -1;
         private float joyCx, joyCy, joyDx, joyDy;
-        private boolean prevPass, prevTackle;
+        private final boolean[] prev = new boolean[Controls.COUNT], now = new boolean[Controls.COUNT];
 
         Overlay(Context ctx) {
             super(ctx);
@@ -87,7 +103,7 @@ final class MatchView extends FrameLayout {
         @Override
         protected void onDraw(Canvas canvas) {
             painter.begin(canvas);
-            hud.draw(match, painter, getWidth(), getHeight(), joyId != -1, joyDx, joyDy, renderer.error);
+            hud.draw(match, painter, getWidth(), getHeight(), joyId != -1, joyDx, joyDy, prev, renderer.error);
             postInvalidateOnAnimation();
         }
 
@@ -99,18 +115,21 @@ final class MatchView extends FrameLayout {
                 joyId = -1;
                 joyDx = joyDy = 0;
                 joyX = joyY = 0;
-                inPass = inTackle = false;
-                prevPass = prevTackle = false;
+                for (int i = 0; i < Controls.COUNT; i++) { held[i] = false; prev[i] = false; }
                 return true;
             }
             int idx = e.getActionIndex();
             if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
                 if (action == MotionEvent.ACTION_DOWN) {
+                    tapX = e.getX(idx);
+                    tapY = e.getY(idx);
+                    viewW = w;
+                    viewH = h;
                     tapped = true;
                     if (Build.VERSION.SDK_INT >= 21) requestUnbufferedDispatch(e);
                 }
                 // metà sinistra: il joystick fisso si prende se il tocco cade in una zona ampia attorno al disegno
-                if (e.getX(idx) < w * 0.5f && joyId == -1) {
+                if (e.getX(idx) < w * 0.5f && joyId == -1 && match.state == Match.PLAYING) {
                     float hx = Hud.joyHomeX(w, h), hy = Hud.joyHomeY(w, h);
                     float ddx = e.getX(idx) - hx, ddy = e.getY(idx) - hy;
                     if (Math.sqrt(ddx * ddx + ddy * ddy) <= radius * 2.1f) {
@@ -123,7 +142,7 @@ final class MatchView extends FrameLayout {
             int lifted = (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP) ? idx : -1;
             if (lifted != -1 && e.getPointerId(lifted) == joyId) joyId = -1;
 
-            boolean pass = false, tackle = false;
+            java.util.Arrays.fill(now, false);
             float dx = 0, dy = 0;
             for (int i = 0; i < e.getPointerCount(); i++) {
                 if (i == lifted) continue;
@@ -135,10 +154,9 @@ final class MatchView extends FrameLayout {
                         dx /= len;
                         dy /= len;
                     }
-                } else {
+                } else if (match.state == Match.PLAYING) {
                     int zone = Controls.zone(e.getX(i), e.getY(i), w, h);
-                    if (zone == Controls.PASS) pass = true;
-                    else if (zone == Controls.TACKLE) tackle = true;
+                    if (zone != Controls.NONE) now[zone] = true;
                 }
             }
             float len = (float) Math.sqrt(dx * dx + dy * dy);
@@ -158,12 +176,11 @@ final class MatchView extends FrameLayout {
                 joyX = Math.signum(dx) * Math.min(1f, Math.abs(dx) / FULL_X) * diag;
                 joyY = -Math.signum(dy) * Math.min(1f, Math.abs(dy) / FULL_Y) * diag;
             }
-            inPass = pass;
-            inTackle = tackle;
-            if (pass && !prevPass) latchPass.set(true);
-            if (tackle && !prevTackle) latchTackle.set(true);
-            prevPass = pass;
-            prevTackle = tackle;
+            for (int i = 0; i < Controls.COUNT; i++) {
+                held[i] = now[i];
+                if (now[i] && !prev[i]) latch[i].set(true);              // un tocco brevissimo vale almeno un fotogramma
+                prev[i] = now[i];
+            }
             return true;
         }
     }
