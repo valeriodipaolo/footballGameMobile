@@ -1,8 +1,8 @@
 package com.valeriodipaolo.footballgame.core;
 
 /**
- * Posizione dei tre tasti a destra e tasto toccato da un dito. Tasto 0 in basso a destra (passaggio / tackle pulito), tasto 1
- * alla sua sinistra (tiro / scivolata), tasto 2 sopra, fra i due (dribbling / cambio giocatore).
+ * Posizione dei tre tasti a destra e tasto toccato da un dito. Tasto 1 in basso a destra (tiro / scivolata), tasto 0 alla sua
+ * sinistra (passaggio / tackle pulito), tasto 2 sopra, fra i due (dribbling / cambio giocatore).
  */
 public final class Controls {
     private Controls() {}
@@ -14,12 +14,12 @@ public final class Controls {
     /** Angolo in alto a sinistra del tasto i. */
     public static float x(int i, float sw, float sh) {
         float s = size(sw, sh), x0 = sw - 0.04f * sw - s;
-        return i == 0 ? x0 : i == 1 ? x0 - s * 1.18f : x0 - s * 0.62f;
+        return i == 1 ? x0 : i == 0 ? x0 - s * 1.18f : x0 - s * 0.62f;
     }
 
     public static float y(int i, float sw, float sh) {
         float s = size(sw, sh), y0 = sh - 0.05f * sh - s;
-        return i == 2 ? y0 - s * 1.08f : i == 1 ? y0 + s * 0.02f : y0;
+        return i == 2 ? y0 - s * 1.08f : i == 0 ? y0 + s * 0.02f : y0;
     }
 
     /**

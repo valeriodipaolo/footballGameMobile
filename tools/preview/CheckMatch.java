@@ -19,6 +19,7 @@ public class CheckMatch {
         match();
         buttons();
         tackles();
+        autoSwitch();
         dribble();
         shape();
         System.out.println(fails == 0 ? "Tutto a posto." : fails + " controlli falliti.");
@@ -212,6 +213,21 @@ public class CheckMatch {
         int c1 = s.ctrl;
         for (int i = 0; i < 60; i++) s.step(DT, 0, 0, false, false, false);
         ok(c1 != c0 && c1 > 0 && c1 < Soccer.N && s.ctrl == c1, "in difesa il terzo tasto cambia il robot guidato (" + c0 + " -> " + c1 + ") e il cambio resta");
+    }
+
+    /** Cambio semiautomatico: con la levetta ferma si guida (quasi) sempre il robot più vicino al pallone, senza toccare il tasto. */
+    static void autoSwitch() {
+        Soccer d = new Soccer(9);
+        int frames = 0, near = 0;
+        for (int i = 0; i < 120 * 60; i++) {
+            d.step(DT, 0, 0, false, false, false);
+            if (d.phase != Soccer.PLAY || d.owner < Soccer.N) continue;
+            frames++;
+            float best = 1e9f, mine = 0;
+            for (int k = 1; k < Soccer.N; k++) { float dd = (float) Math.hypot(d.p[k].x - d.bx, d.p[k].z - d.bz); if (d.p[k].state != Soccer.DOWN) best = Math.min(best, dd); if (k == d.ctrl) mine = dd; }
+            if (mine <= best + 1.6f) near++;
+        }
+        ok(frames > 100 && near > frames * 0.85f, "cambio semiautomatico: in difesa si guida da solo il robot vicino al pallone (" + near + "/" + frames + ")");
     }
 
     /** Dribbling: una giravolta, poi il tempo di ripresa prima della prossima. */

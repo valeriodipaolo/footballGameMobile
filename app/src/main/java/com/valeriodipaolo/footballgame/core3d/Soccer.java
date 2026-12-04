@@ -139,7 +139,7 @@ public final class Soccer {
      * Col pallone: b0 passaggio (al compagno verso cui si spinge la levetta), b1 tiro (tenendolo si carica, la levetta sceglie
      * il palo), b2 dribbling (una giravolta che scarta i contrasti, poi DRIB_COOL secondi di ripresa).
      * Senza pallone: b0 tackle pulito (solo da vicino; se riesce si riparte subito col pallone), b1 scivolata (arriva più
-     * lontano, ma se va a vuoto si resta a terra un attimo), b2 cambio del robot guidato.
+     * lontano, ma se va a vuoto si resta a terra un attimo), b2 cambio del robot guidato (che avviene anche da solo, vedi chooseControl).
      */
     public void step(float dt, float jx, float jy, boolean b0, boolean b1, boolean b2) {
         time += dt;
@@ -283,8 +283,11 @@ public final class Soccer {
         if (best < 0) return;
         float tb = reachTime(best), tc = ctrl == 0 ? 99f : reachTime(ctrl);
         if (ctrl == 0 || (lost && best != ctrl)) { ctrl = best; switchCool = 0.25f; return; }
-        // il cambio è soprattutto a mano (terzo tasto): da solo avviene solo se il robot guidato è fermo e molto più lontano
-        if (best != ctrl && switchCool <= 0 && manualT <= 0 && stickIdle > 0.35f && p[ctrl].state != TACKLE && tc > tb + 0.6f) {
+        // cambio semiautomatico: si passa da soli al robot che arriva prima sul pallone quando è chiaramente più rapido di
+        // quello guidato (con la levetta ferma basta poco, mentre lo si guida serve un vantaggio netto: il robot non scappa di
+        // mano); col terzo tasto si cambia a mano, e per un attimo il cambio automatico non lo annulla
+        float margin = stickIdle > 0.2f ? 0.15f : 0.8f;
+        if (best != ctrl && switchCool <= 0 && manualT <= 0 && p[ctrl].state != TACKLE && tc > tb + margin) {
             p[ctrl].dvx = p[ctrl].dvz = 0;
             ctrl = best;
             switchCool = 0.3f;
