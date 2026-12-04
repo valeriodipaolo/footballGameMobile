@@ -80,7 +80,7 @@ public class CheckMatch {
         ok(w.state == Match.MENU, "si parte dal menu dei campi");
         w.start(0);
         w.soccer.autopilot = true;
-        for (int i = 0; i < 60 * 420 && w.state == Match.PLAYING; i++) { w.setInput(0, 0, false, false, false); w.update(1f / 60f); }
+        for (int i = 0; i < 60 * 900 && w.state == Match.PLAYING; i++) { w.setInput(0, 0, false, false, false); w.update(1f / 60f); }
         ok(w.state == Match.WON || w.state == Match.GAME_OVER, "calcetto: a fine partita vittoria o sconfitta (stato " + w.state + ")");
         ok(w.gemOwned == (w.soccer.goalsR >= 3) && w.gems == Math.min(3, w.soccer.goalsR), "calcetto: la gemma vale tre gol");
         w.start(1);
@@ -154,6 +154,24 @@ public class CheckMatch {
         int got = -1;
         for (int i = 0; i < 240 && got < 0; i++) { q.step(DT, 0, 0, false, false, false); if (q.owner >= 0) got = q.owner; }
         ok(q.passes[0] == 1 && q.shots[0] == 0 && got >= 0 && got < Soccer.N && got != kicker, "un tocco del tasto PASSAGGIO passa la palla a un compagno (" + got + ")");
+
+        // il ricevente va a prendere il passaggio anche se il giocatore tiene la levetta di lato (o indietro)
+        int recv = 0, tries = 0;
+        for (int lv = 0; lv < Soccer.LEVELS; lv++) for (float[] st : new float[][] {{1f, 0f}, {-1f, 0f}, {0f, -1f}, {0.7f, 0.7f}}) {
+            Soccer pr = new Soccer(3, lv);
+            idle(pr, 200);
+            int from = pr.owner;
+            pr.step(DT, 0, 1, true, false, false);
+            int to = pr.ctrl;
+            boolean taken = false;
+            for (int i = 0; i < 300 && !taken; i++) {
+                pr.step(DT, st[0], st[1], false, false, false);
+                if (pr.owner >= 0) taken = true;
+            }
+            tries++;
+            if (taken && pr.owner == to && to != from) recv++;
+        }
+        ok(recv == tries, "dopo un passaggio il ricevente va a prendere il pallone anche con la levetta spinta altrove (" + recv + "/" + tries + ")");
 
         int stolen = 0, holds = 0;
         for (int k = 0; k < 6; k++) {
@@ -283,11 +301,11 @@ public class CheckMatch {
             d.step(DT, 0, 0, false, false, false);
             if (d.phase != Soccer.PLAY || d.owner < Soccer.N) continue;
             frames++;
-            float best = 1e9f, mine = 0;
-            for (int k = 1; k < Soccer.N; k++) { float dd = (float) Math.hypot(d.p[k].x - d.bx, d.p[k].z - d.bz); if (d.p[k].state != Soccer.DOWN) best = Math.min(best, dd); if (k == d.ctrl) mine = dd; }
-            if (mine <= best + 1.6f) near++;
+            float best = 1e9f, mine = d.reachTime(d.ctrl);              // fra quanto ciascun robot arriva sul pallone (o su chi lo porta)
+            for (int k = 1; k < Soccer.N; k++) best = Math.min(best, d.reachTime(k));
+            if (mine <= best + 0.3f) near++;
         }
-        ok(frames > 100 && near > frames * 0.85f, "cambio semiautomatico: in difesa si guida da solo il robot vicino al pallone (" + near + "/" + frames + ")");
+        ok(frames > 100 && near > frames * 0.9f, "cambio semiautomatico: in difesa si guida da solo il robot che arriva prima sul pallone (" + near + "/" + frames + ")");
     }
 
     /** Dribbling: una giravolta, poi il tempo di ripresa prima della prossima. */

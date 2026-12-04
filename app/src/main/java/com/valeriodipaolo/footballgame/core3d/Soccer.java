@@ -210,7 +210,7 @@ public final class Soccer {
      * Fra quanti secondi il robot i arriva sul pallone: si segue il pallone (o chi lo porta) nel futuro, passo passo, e si
      * guarda quando il robot, correndo dritto, può esserci. Serve a scegliere chi guidare: chi ci arriva prima.
      */
-    private float reachTime(int i) {
+    float reachTime(int i) {
         P q = p[i];
         if (q.state == DOWN || q.state == TACKLE) return 99f;
         float sx = bx, sz = bz, vx = bvx, vz = bvz;
@@ -290,8 +290,8 @@ public final class Soccer {
         // cambio semiautomatico: si passa da soli al robot che arriva prima sul pallone quando è chiaramente più rapido di
         // quello guidato (con la levetta ferma basta poco, mentre lo si guida serve un vantaggio netto: il robot non scappa di
         // mano); col terzo tasto si cambia a mano, e per un attimo il cambio automatico non lo annulla
-        float margin = stickIdle > 0.2f ? 0.15f : 0.8f;
-        if (best != ctrl && switchCool <= 0 && manualT <= 0 && p[ctrl].state != TACKLE && tc > tb + margin) {
+        float margin = stickIdle > 0.2f ? 0.05f : 0.45f;
+        if (best != ctrl && switchCool <= 0 && manualT <= 0 && receiveT <= 0 && p[ctrl].state != TACKLE && tc > tb + margin) {
             p[ctrl].dvx = p[ctrl].dvz = 0;
             ctrl = best;
             switchCool = 0.3f;
@@ -323,7 +323,7 @@ public final class Soccer {
         float sp = c.state == DRIBBLE ? DRIB_SPEED : owner == ctrl ? SPEED * 0.94f : SPEED;
         if (receiveT > 0) receiveT -= dt;
         if (owner >= 0) receiveT = 0;
-        if (receiveT > 0 && l < 0.2f) {                                             // va incontro al passaggio
+        if (receiveT > 0) {                       // dopo un passaggio il ricevente va sempre a prendere il pallone, anche col pollice sulla levetta
             float best = 1e9f, ix = bx, iz = bz;
             for (int k = 0; k <= 20; k++) {
                 float t = k * 0.1f, d = (float) Math.exp(-0.5f * t), x = bx + bvx * t * d, z = bz + bvz * t * d;
@@ -620,7 +620,8 @@ public final class Soccer {
             go(q, tx, tz, behind ? spd : spd * 0.9f);
             return;
         }
-        go(q, tx, tz, spd * 0.85f);
+        boolean late = fwd(q, q.z) - fwd(q, tz) > 2f;                   // rimasto avanti rispetto al suo posto: rientra di corsa
+        go(q, tx, tz, late ? spd : spd * 0.85f);
     }
 
     /**
@@ -628,8 +629,9 @@ public final class Soccer {
      * il centrale (3) sta sempre ben dietro e nella propria metà; fra i robot anche il laterale sinistro (1) resta dietro.
      */
     private float backLimit(P q, float bf) {
-        if (q.idx == 3) return Math.min(bf - 6f * SZ, -2.5f * SZ);
-        if (q.team == ROBOTS && q.idx == 1) return Math.min(bf - 3f * SZ, 2f * SZ);
+        boolean centralUp = owner == q.team * N + 3 || ctrl == 3 && q.team == ROBOTS && owner < N && owner >= 0;   // il centrale porta palla (o lo guida il giocatore)
+        if (q.idx == 3 || (q.idx == 1 && centralUp)) return Math.min(bf - 6f * SZ, -2.5f * SZ);       // se sale il centrale, il laterale prende il suo posto
+        if (q.team == ROBOTS && q.idx == 1) return Math.min(bf - 3f * SZ, 0.5f * SZ);
         if (q.team == MONKEYS && q.idx == 1) return bf + 1f;
         return 99f;
     }
@@ -766,7 +768,7 @@ public final class Soccer {
         q.dodged = false;
         float lane = laneClear(q.x, q.z, 0, gz, 1 - q.team);
         P gk = p[(1 - q.team) * N];
-        if (dg < 6f * SZ || (dg < 11.5f * SZ && lane > 0.8f && rnd.nextFloat() < 0.55f) || (dg < 15f && lane > 1.6f && rnd.nextFloat() < 0.25f)) {
+        if (dg < 6f * SZ || (dg < 10f * SZ && rnd.nextFloat() < 0.3f) || (dg < 11.5f * SZ && lane > 0.6f && rnd.nextFloat() < 0.7f) || (dg < 15f * SZ && lane > 1.2f && rnd.nextFloat() < 0.35f)) {
             float aim = (gk.x > 0 ? -1 : 1) * (GW - 0.5f) + (rnd.nextFloat() - 0.5f) * 0.6f;
             shoot(q, aim, 0.3f + rnd.nextFloat() * 0.9f, 19.5f);
             return;
@@ -787,13 +789,19 @@ public final class Soccer {
             return;
         }
         if (q.state == DIVE) return;
-        float tx = Math.max(-GW + 0.35f, Math.min(GW - 0.35f, bx * 0.3f));
+        // piazzamento: sulla linea fra il centro della porta e il pallone, e più il pallone si avvicina più esce a chiudere
+        // lo specchio (fino a 1,5 m dalla linea); da lontano resta vicino alla porta
+        float gz = -q.dir() * HZ, dbx = bx, dbz = bz - gz, db = Math.max(0.5f, (float) Math.sqrt(dbx * dbx + dbz * dbz));
+        float out = db < 12f * SZ ? 0.55f + 0.95f * Math.max(0f, 1f - Math.max(0f, db - 3f) / (9f * SZ)) : 0.55f;
+        float tx = Math.max(-GW + 0.25f, Math.min(GW - 0.25f, dbx / db * out * 1.6f));
+        lineZ = gz + q.dir() * Math.max(0.55f, Math.abs(dbz / db) * out);
         boolean incoming = owner < 0 && bvz * q.dir() < -5f;
         if (incoming) {
-            float t = (lineZ - bz) / bvz;
+            float kz = q.z, t = (kz - bz) / bvz;
             float cx = bx + bvx * t;
-            if (t > 0 && t < 1.6f && Math.abs(cx) < GW + 0.6f) {
-                if (q.react < 0) { q.react = (q.team == ROBOTS ? 0.17f : 0.2f) + rnd.nextFloat() * 0.12f; q.reactX = cx; }
+            float tg = (gz - bz) / bvz, gx = bx + bvx * tg;                 // dove passa sulla linea di porta
+            if (t > 0 && t < 1.6f && Math.abs(gx) < GW + 0.6f) {
+                if (q.react < 0) { q.react = (q.team == ROBOTS ? 0.13f : 0.16f) + rnd.nextFloat() * 0.1f; q.reactX = cx; }
             }
         } else q.react = -1f;
         if (q.react > 0) {
@@ -804,7 +812,7 @@ public final class Soccer {
                 else tx = q.reactX;
             }
         }
-        if (q.react <= 0 && q.react > -0.5f) tx = q.reactX;
+        if (q.react <= 0 && q.react > -0.5f) { tx = q.reactX; lineZ = q.z; }
         go(q, tx, lineZ, 4.6f * Math.max(1f, SX * 0.9f));
     }
 
@@ -1020,7 +1028,7 @@ public final class Soccer {
             if (q.noTouch > 0 || q.state == DOWN || q.state == TACKLE || q.state == KICK) continue;
             float d = dist(q.x, q.z, bx, bz);
             boolean ownBox = q.keeper && Math.abs(fwd(q, q.z) + HZ) < 4.5f;
-            float reach = q.keeper ? (q.state == DIVE ? 0.85f : 0.75f) : PR + BR + 0.18f;
+            float reach = q.keeper ? (q.state == DIVE ? 1.0f : 0.8f) : PR + BR + 0.18f;     // il portiere arriva con le braccia (in tuffo distese)
             float top = q.keeper && ownBox ? GH + 0.35f : 0.8f + q.y;
             if (d < reach && by < top && d < bd) { bd = d; best = q; }
         }
