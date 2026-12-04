@@ -116,6 +116,21 @@ public class CheckMatch {
         }
         ok(onTarget && side[0] > 0.3f && side[1] < -0.3f, "ogni tiro va nello specchio della porta (anche nel campo grande), la levetta sceglie il palo (" + side[0] + ", " + side[1] + ")");
 
+        // tiro teso: da metà campo avversaria il pallone non sale sopra la traversa, come i tiri dei babbuini
+        float apexMax = 0;
+        for (float power : new float[] {0.1f, 0.5f, 1f}) {
+            Soccer t = new Soccer(11, 0);
+            idle(t, 200);
+            Soccer.P c = t.controlled();
+            int hold = Math.max(1, (int) (power * 0.5f * 120));
+            for (int i = 0; i < hold; i++) { c.x = 2f; c.z = 2f; c.yaw = 0; t.step(DT, 0.3f, 1f, false, true, false); }
+            t.step(DT, 0.3f, 1f, false, false, false);
+            float apex = 0;
+            for (int i = 0; i < 120 && t.bz < t.HZ && t.owner < 0; i++) { t.step(DT, 0, 0, false, false, false); apex = Math.max(apex, t.by); }
+            apexMax = Math.max(apexMax, apex);
+        }
+        ok(apexMax < 1.9f, "il tiro del robot è teso: da 14 m il pallone sale al massimo a " + apexMax + " m");
+
         // mira: con la levetta appena inclinata da un lato il tiro va sempre da quel lato, da qualunque punto e qualunque portiere
         int wrong = 0, total = 0;
         for (int lv = 0; lv < Soccer.LEVELS; lv++) for (float jx : new float[] {0.05f, 0.12f, 0.3f, 1f}) for (int sgn = -1; sgn <= 1; sgn += 2)

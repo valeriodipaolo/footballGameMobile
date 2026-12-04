@@ -434,7 +434,8 @@ public final class Soccer {
      * ferma) si tira dalla parte opposta al portiere. power 0..1 decide forza e altezza (sempre sotto la traversa).
      */
     private void shootHuman(P c, float jx, float jy, float l, float power) {
-        float lineZ = HZ + 0.4f, speed = 14f + 8f * power, h = 0.35f + 0.6f * power;
+        // tiro teso, come quello dei babbuini: veloce (19..25 m/s) e basso sulla linea di porta (0,3..0,8 m), così sale poco
+        float lineZ = HZ + 0.4f, speed = 19f + 6f * power, h = 0.3f + 0.5f * power;
         float side = l > 0.2f ? jx / Math.max(l, 0.5f) : 0f;
         float aim;
         if (l > 0.2f && Math.abs(jx) > 0.03f) {                       // la levetta pende da un lato: il tiro va da quel lato, mai dall'altro
