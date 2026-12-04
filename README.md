@@ -45,6 +45,6 @@ Nasce dal livello 48 (calcetto) di [platformGameMobile](https://github.com/valer
 Ogni push su `main` compila l'APK con GitHub Actions e lo pubblica nella release `latest`:
 <https://github.com/valeriodipaolo/footballGameMobile/releases/latest/download/footballGame.apk>
 
-La chiave di firma non è nel repository (che è pubblico). Per avere APK che si aggiornano senza disinstallare, aggiungi in
-*Settings → Secrets and variables → Actions* i segreti `KEYSTORE_BASE64` (il file `.jks` in base64), `KEYSTORE_PASSWORD`,
-`KEY_ALIAS` e `KEY_PASSWORD`. Senza segreti l'APK viene firmato con una chiave di debug diversa a ogni build.
+La chiave di firma è nel repository (`keystore/release.jks`, password in `app/build.gradle`), per scelta: così ogni APK ha
+la stessa firma e si installa sopra il precedente. Essendo il repository pubblico, chiunque potrebbe firmare un APK che il
+telefono prende per un aggiornamento del gioco; se un giorno servisse, si sposta la chiave nei segreti di GitHub.

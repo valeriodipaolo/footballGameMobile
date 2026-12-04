@@ -17,25 +17,20 @@ android {
         versionName "0.1.${buildNumber}"
     }
 
-    // Chiave di firma fuori dal repository (pubblico): la workflow la ricrea dai segreti KEYSTORE_BASE64, KEYSTORE_PASSWORD,
-    // KEY_ALIAS e KEY_PASSWORD. Con la stessa chiave ogni APK si aggiorna senza disinstallare; senza segreti si firma con la
-    // chiave di debug (l'APK si installa, ma ogni build va disinstallata prima di mettere la successiva).
-    def ks = rootProject.file('keystore/release.jks')
+    // Chiave fissa nel repository (scelta voluta: il gioco è personale): ogni APK ha la stessa firma e si aggiorna senza disinstallare.
     signingConfigs {
         release {
-            if (ks.exists()) {
-                storeFile ks
-                storePassword System.getenv("KEYSTORE_PASSWORD")
-                keyAlias System.getenv("KEY_ALIAS")
-                keyPassword System.getenv("KEY_PASSWORD")
-            }
+            storeFile rootProject.file('keystore/release.jks')
+            storePassword 'mxlqQcDZmskHesQCtsuJG3Uo'
+            keyAlias 'footballgame'
+            keyPassword 'mxlqQcDZmskHesQCtsuJG3Uo'
         }
     }
 
     buildTypes {
         release {
             minifyEnabled false
-            signingConfig ks.exists() ? signingConfigs.release : signingConfigs.debug
+            signingConfig signingConfigs.release
         }
     }
 
