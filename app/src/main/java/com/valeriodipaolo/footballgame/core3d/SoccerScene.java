@@ -183,6 +183,9 @@ public final class SoccerScene {
             Mat4.translate(m, 0, 0.18f * u, 0);
             Mat4.rotateX(m, -1.25f * u);
             ground = true;
+        } else if (q.state == Soccer.KICK && q.stab > 0) {   // affondo del tackle pulito: si sbilancia in avanti verso il pallone
+            float u = (float) Math.sin(Math.min(1f, q.stT / 0.26f) * Math.PI);
+            Mat4.rotateX(m, 0.4f * u);
         } else if (q.state == Soccer.DOWN) {                 // si rialza
             float u = 1f - Math.min(1f, q.stT / Math.max(0.2f, q.downT));
             Mat4.translate(m, 0, 0.18f * u, 0);

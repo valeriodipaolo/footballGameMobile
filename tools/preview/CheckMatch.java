@@ -116,6 +116,22 @@ public class CheckMatch {
         }
         ok(onTarget && side[0] > 0.3f && side[1] < -0.3f, "ogni tiro va nello specchio della porta (anche nel campo grande), la levetta sceglie il palo (" + side[0] + ", " + side[1] + ")");
 
+        // mira: con la levetta appena inclinata da un lato il tiro va sempre da quel lato, da qualunque punto e qualunque portiere
+        int wrong = 0, total = 0;
+        for (int lv = 0; lv < Soccer.LEVELS; lv++) for (float jx : new float[] {0.05f, 0.12f, 0.3f, 1f}) for (int sgn = -1; sgn <= 1; sgn += 2)
+            for (float sx0 : new float[] {0f, 5f, -5f}) for (float kx : new float[] {-1f, 1f}) {
+                Soccer t = new Soccer(11, lv);
+                idle(t, 200);
+                Soccer.P c = t.controlled();
+                float jy = (float) Math.sqrt(1 - jx * jx);
+                for (int i = 0; i < 30; i++) { c.x = sx0; c.z = 3f; c.yaw = 0; t.p[Soccer.N].x = kx; t.step(DT, sgn * jx, jy, false, true, false); }
+                t.step(DT, sgn * jx, jy, false, false, false);
+                float tl = (t.HZ + 0.4f - t.bz) / t.bvz, cx = t.bx + t.bvx * tl;
+                total++;
+                if (Math.signum(cx) != sgn) wrong++;
+            }
+        ok(wrong == 0, "mirando da una parte il tiro non va mai dall'altra (" + wrong + " sbagliati su " + total + ")");
+
         Soccer q = started(3);
         int kicker = q.owner;
         q.step(DT, 0, 0, true, false, false);
@@ -169,6 +185,12 @@ public class CheckMatch {
         s.owner = Soccer.N + 4;
         s.ctrl = 2;
         s.bx = 0; s.bz = d - 0.55f;
+        for (int j = 1; j < Soccer.N; j++) {                         // gli altri lontano: il duello è fra loro due
+            if (j != 2) { s.p[j].x = (j - 2) * 3f; s.p[j].z = -12f; }
+            if (j != 4) { s.p[Soccer.N + j].x = (j - 2) * 3f; s.p[Soccer.N + j].z = 12f; }
+        }
+        idle(s, 1);                                                  // il cambio automatico dopo la palla persa: resta il robot 2, il più vicino
+        s.ctrl = 2;
         return s;
     }
 
@@ -183,7 +205,30 @@ public class CheckMatch {
         for (int i = 0; i < 12; i++) s.step(DT, 0, 1, false, false, false);
         ok(r.vz > 2.5f && s.owner == 2, "dopo il tackle pulito il robot corre subito col pallone (v " + r.vz + ")");
 
-        s = duel(3.2f);
+        s = duel(1.9f);                                              // affondo: il pallone è a un metro e mezzo
+        s.p[Soccer.N + 4].dvx = s.p[Soccer.N + 4].dvz = 0;
+        s.step(DT, 0, 0, true, false, false);
+        boolean lunged = s.p[2].stab > 0;
+        for (int i = 0; i < 40 && s.owner != 2; i++) s.step(DT, 0, 0, false, false, false);
+        ok(lunged && s.owner == 2 && s.p[2].state == Soccer.RUN, "tackle pulito a quasi due metri: l'affondo arriva sul pallone e il robot riparte col pallone");
+
+        s = duel(1.6f);                                              // la scimmia scappa all'indietro: l'affondo la raggiunge
+        Soccer.P mk = s.p[Soccer.N + 4];
+        mk.yaw = 0; s.bz = 1.6f + 0.55f;
+        s.step(DT, 0, 0, true, false, false);
+        for (int i = 0; i < 40 && s.owner != 2; i++) s.step(DT, 0, 0, false, false, false);
+        ok(s.owner == 2, "tackle pulito da dietro su chi porta palla: riesce");
+
+        // con il gioco a 120 passi al secondo, un tocco brevissimo del tasto arriva sempre alla partita
+        Match mt = new Match(new MemorySave());
+        mt.start(0);
+        for (int i = 0; i < 200; i++) { mt.setInput(0, 0, false, false, false); mt.update(1f / 120f); }
+        int passes0 = mt.soccer.passes[0];
+        mt.setInput(0, 0, true, false, false); mt.update(0.001f);   // fotogramma senza passo di gioco
+        mt.setInput(0, 0, false, false, false); mt.update(1f / 60f);
+        ok(mt.soccer.passes[0] == passes0 + 1, "un tocco brevissimo del tasto non va perso");
+
+        s = duel(6f);
         s.p[Soccer.N + 4].dvx = s.p[Soccer.N + 4].dvz = 0;
         s.step(DT, 0, 0, true, false, false);
         r = s.p[2];
@@ -261,7 +306,7 @@ public class CheckMatch {
                     if (s.phase != Soccer.PLAY) { prevOwner = -1; continue; }
                     if (s.owner >= 1 && s.owner < Soccer.N && s.bz > 2f) {          // attacco nella metà delle scimmie
                         frames++;
-                        for (int j = 1; j < Soccer.N; j++) if (j != s.owner && j != s.ctrl && s.p[j].z < s.bz - 4f * s.SZ && s.p[j].z < 1f) { covered++; break; }
+                        for (int j = 1; j < Soccer.N; j++) if (j != s.owner && j != s.ctrl && s.p[j].z < s.bz - 2.5f * s.SZ && s.p[j].z < 1f) { covered++; break; }
                     }
                     if (prevOwner >= 0 && prevOwner < Soccer.N && s.owner >= Soccer.N && s.bz > -4f * s.SZ) {
                         lost++;

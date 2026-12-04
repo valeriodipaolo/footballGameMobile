@@ -26,6 +26,8 @@ public final class Match {
 
     private float joyX, joyY, acc;
     private boolean b0, b1, b2;
+    /** Tasti premuti dall'ultimo passo di gioco: un tocco brevissimo arriva comunque alla partita (anche se in quel fotogramma non c'è stato un passo). */
+    private final boolean[] pend = new boolean[3];
 
     public Match(Save save) {
         this.save = save;
@@ -68,6 +70,9 @@ public final class Match {
         if (l > 1) { joyX /= l; joyY /= l; }
         this.joyX = joyX;
         this.joyY = joyY;
+        if (b0 && !this.b0) pend[0] = true;
+        if (b1 && !this.b1) pend[1] = true;
+        if (b2 && !this.b2) pend[2] = true;
         this.b0 = b0;
         this.b1 = b1;
         this.b2 = b2;
@@ -87,7 +92,8 @@ public final class Match {
         Soccer s = soccer;
         if (state == MENU) return;
         if (state != PLAYING) { s.step(dt, 0, 0, false, false, false); return; }
-        s.step(dt, joyX, joyY, b0, b1, b2);
+        s.step(dt, joyX, joyY, b0 || pend[0], b1 || pend[1], b2 || pend[2]);
+        pend[0] = pend[1] = pend[2] = false;
         score = s.goalsR * 500;
         gems = Math.min(gemTotal, s.goalsR);
         if (!gemOwned && s.goalsR >= gemTotal) {

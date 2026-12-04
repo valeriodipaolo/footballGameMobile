@@ -34,6 +34,8 @@ public final class Soccer {
     private static final float TACKLE_V = 9.5f, TACKLE_T = 0.5f, TACKLE_REACH = 1.0f;
     /** Tackle pulito: arriva solo sul pallone a un passo, davanti; se riesce si riparte subito col pallone. */
     static final float CLEAN_REACH = 1.25f;
+    /** Affondo del tackle pulito: durata e velocità massima. */
+    static final float STAB = 0.26f, STAB_V = 7.5f;
     /** Tempo di ripresa tra un dribbling e l'altro (robot e scimmie). */
     public static final float DRIB_COOL = 1.6f;
 
@@ -45,6 +47,8 @@ public final class Soccer {
         float dvx, dvz, cool, noTouch, think, downT, react = -1f, reactX, holdT;
         /** Attesa prima del prossimo dribbling (giravolta o salto). */
         public float dribCool;
+        /** Affondo del tackle pulito in corso: secondi che restano (il piede va sul pallone). */
+        public float stab;
         boolean dodged;
         final float baseX, baseF;
 
@@ -374,30 +378,46 @@ public final class Soccer {
     }
 
     /**
-     * Tackle pulito: il pallone dell'avversario si prende solo se è a un passo (CLEAN_REACH) e più o meno davanti. Se riesce, chi
-     * lo fa riparte subito col pallone (nessun ritardo) e chi lo subisce inciampa; se va a vuoto è solo un tocco a vuoto di un attimo.
+     * Tackle pulito: un affondo rapido verso il pallone (STAB secondi, senza cadere). Se durante l'affondo il piede arriva sul
+     * pallone (o addosso a chi lo porta) il pallone è suo: chi lo fa riparte subito, senza ritardo, e chi lo subisce inciampa.
+     * Arriva a circa due metri; più in là va a vuoto, ma è solo un attimo.
      */
     private boolean cleanTackle(P t) {
         if (t.state != RUN || t.cool > 0 || owner < 0) return false;
         P c = p[owner];
         if (c.team == t.team) return false;
-        t.cool = 0.35f;
+        t.cool = 0.4f;
         float dx = bx - t.x, dz = bz - t.z, d = (float) Math.sqrt(dx * dx + dz * dz);
-        if (d > 0.05f) t.yaw = (float) Math.atan2(dx, dz);
-        if (d < CLEAN_REACH && !c.immune() && c.state != HOLD) {
-            owner = idx(t);
-            lastTouch = owner;
-            longShot = false;
-            steals[t.team]++;
-            c.state = DOWN; c.stT = 0; c.downT = 0.55f; c.noTouch = 0.7f; c.vx *= 0.3f; c.vz *= 0.3f;
-            t.cool = 0.5f;
-            t.dodged = false;
-            t.think = 0.2f;
-            return true;
-        }
-        t.state = KICK;                                                // tocco a vuoto: un attimo, poi si continua
-        t.stT = 0.08f;
+        if (d > 0.05f) { dx /= d; dz /= d; } else { dx = (float) Math.sin(t.yaw); dz = (float) Math.cos(t.yaw); }
+        t.yaw = (float) Math.atan2(dx, dz);
+        if (steal(t)) return true;
+        t.state = KICK;                                                // affondo verso il pallone
+        t.stT = 0;
+        t.stab = STAB;
+        float v = Math.min(STAB_V, Math.max(3f, (d - 0.5f) / STAB * 1.2f));
+        t.vx = dx * v + c.vx * 0.5f;
+        t.vz = dz * v + c.vz * 0.5f;
         return false;
+    }
+
+    /** Il piede di t arriva sul pallone dell'avversario (o addosso a chi lo porta): gli prende il pallone. */
+    private boolean steal(P t) {
+        if (owner < 0) return false;
+        P c = p[owner];
+        if (c.team == t.team || c.immune() || c.state == HOLD) return false;
+        float fx = t.x + (float) Math.sin(t.yaw) * 0.45f, fz = t.z + (float) Math.cos(t.yaw) * 0.45f;   // dove arriva il piede
+        if (dist(fx, fz, bx, bz) > CLEAN_REACH * 0.6f && dist(t.x, t.z, c.x, c.z) > CLEAN_REACH && dist(t.x, t.z, bx, bz) > CLEAN_REACH) return false;
+        owner = idx(t);
+        lastTouch = owner;
+        longShot = false;
+        steals[t.team]++;
+        c.state = DOWN; c.stT = 0; c.downT = 0.55f; c.noTouch = 0.7f; c.vx *= 0.3f; c.vz *= 0.3f;
+        t.state = RUN; t.stT = 0; t.stab = 0;
+        t.vx *= 0.5f; t.vz *= 0.5f;
+        t.cool = 0.5f;
+        t.dodged = false;
+        t.think = 0.2f;
+        return true;
     }
 
     /** Passaggio: al compagno verso cui si spinge la levetta (o verso cui si guarda); se non c'è, al più libero. */
@@ -417,9 +437,13 @@ public final class Soccer {
         float lineZ = HZ + 0.4f, speed = 14f + 8f * power, h = 0.35f + 0.6f * power;
         float side = l > 0.2f ? jx / Math.max(l, 0.5f) : 0f;
         float aim;
-        if (Math.abs(side) > 0.15f) aim = Math.max(-1f, Math.min(1f, side * 1.8f)) * (GW - 0.32f);
-        else aim = (p[N].x > 0 ? -1 : 1) * (GW - 0.4f);
-        launch(c, aim + (float) rnd.nextGaussian() * 0.05f, h, lineZ, speed);
+        if (l > 0.2f && Math.abs(jx) > 0.03f) {                       // la levetta pende da un lato: il tiro va da quel lato, mai dall'altro
+            float mag = Math.max(0.4f, Math.min(1f, Math.abs(side) * 1.8f));
+            aim = Math.signum(jx) * mag * (GW - 0.32f);
+        } else aim = (p[N].x > 0 ? -1 : 1) * (GW - 0.4f);               // levetta dritta o ferma: dalla parte opposta al portiere
+        float noisy = aim + (float) rnd.nextGaussian() * 0.05f;
+        if (Math.signum(noisy) != Math.signum(aim)) noisy = Math.signum(aim) * 0.1f;     // l'imprecisione non sposta il tiro dall'altra parte
+        launch(c, noisy, h, lineZ, speed);
         shots[ROBOTS]++;
         longShot = fwd(c, c.z) < 0;
     }
@@ -618,13 +642,15 @@ public final class Soccer {
         q.dvz = dz * k;
     }
 
-    /** Il giocatore di campo (non guidato) più vicino al punto: -1 se nessuno. */
+    /** Il giocatore di campo (non guidato) più vicino al punto: -1 se nessuno. Nella metà avversaria il centrale (3) resta dietro. */
     private int nearestAi(int team, float x, float z) {
+        boolean high = (team == ROBOTS ? z : -z) > 2f * SZ;
         int best = -1;
         float bd = 1e9f;
         for (int i = 1; i < N; i++) {
             int k = team * N + i;
             if (team == ROBOTS && k == ctrl) continue;
+            if (high && i == 3) continue;
             P q = p[k];
             if (q.state == DOWN) continue;
             float d = dist(q.x, q.z, x, z);
@@ -827,6 +853,7 @@ public final class Soccer {
         q.stT += dt;
         if (q.cool > 0) q.cool -= dt;
         if (q.dribCool > 0) q.dribCool -= dt;
+        if (q.stab > 0) { q.stab -= dt; if (q.state != KICK) q.stab = 0; }
         if (q.noTouch > 0) q.noTouch -= dt;
         switch (q.state) {
             case TACKLE: {
@@ -851,14 +878,14 @@ public final class Soccer {
                 q.vx *= 0.8f; q.vz *= 0.8f;
                 break;
             default: {
-                if (q.state == KICK && q.stT > 0.25f) q.state = RUN;
+                if (q.state == KICK && q.stT > Math.max(0.25f, STAB)) { q.state = RUN; q.stab = 0; }
                 if (q.state == DRIBBLE && q.stT > 0.5f) { q.state = RUN; q.dribCool = DRIB_COOL; }
                 if (q.state == LEAP) {
                     q.vy -= G * dt;
                     q.y += q.vy * dt;
                     if (q.y <= 0) { q.y = 0; q.vy = 0; q.state = RUN; q.dribCool = DRIB_COOL; }
                 }
-                float acc = q.state == DRIBBLE ? 14f : 10f;
+                float acc = q.state == DRIBBLE ? 14f : q.stab > 0 ? 1.5f : 10f;   // durante l'affondo si va dritti sul pallone
                 float k = Math.min(1f, acc * dt);
                 q.vx += (q.dvx - q.vx) * k;
                 q.vz += (q.dvz - q.vz) * k;
@@ -899,6 +926,7 @@ public final class Soccer {
 
     /** Le scivolate in corso: chi le subisce senza dribbling (o salto) perde il pallone e cade. */
     private void tackles() {
+        for (P t : p) if (t.stab > 0 && owner >= 0 && steal(t)) break;      // affondi del tackle pulito
         for (P t : p) {
             if (t.state != TACKLE || t.stT > TACKLE_T * 0.85f) continue;
             if (owner >= 0) {
