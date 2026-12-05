@@ -13,7 +13,7 @@ public class Soft3D implements Gfx3D {
     float[] view, proj;
     final float[] vp = new float[16], mvp = new float[16], mv = new float[16];
     float fr, fg, fb, fogStart, fogEnd, fogMax;
-    float lvx, lvy, lvz, upx, upy, upz, spec, shine, emis, alpha;
+    float lvx, lvy, lvz, upx, upy, upz, spec, shine, emis, alpha, fuzz;
     boolean cut;
     final java.util.HashMap<BufferedImage, BufferedImage[]> mips = new java.util.HashMap<>();
     // per vertice: x y z w u v r g b fog
@@ -59,7 +59,7 @@ public class Soft3D implements Gfx3D {
     void raster(Mesh m, float[] mvp, float[] model, float[] mv, float tr, float tg, float tb, float ta, float emissive,
                 boolean depthTest, boolean fog) {
         BufferedImage t = m.tex >= 0 ? tex[m.tex] : null;
-        spec = m.spec; shine = m.shine; cut = m.cutout; emis = emissive; alpha = ta;
+        spec = m.spec; shine = m.shine; fuzz = m.fuzz; cut = m.cutout; emis = emissive; alpha = ta;
         float[] v = m.v;
         for (int i = 0; i < m.count; i += 3) {
             for (int k = 0; k < 3; k++) {
@@ -186,6 +186,15 @@ public class Soft3D implements Gfx3D {
                 float cr = ar * (SUN_R * nl + GND_R + (SKY_R - GND_R) * hemi) * gr;
                 float cg = ag * (SUN_G * nl + GND_G + (SKY_G - GND_G) * hemi) * gg;
                 float cb = ab * (SUN_B * nl + GND_B + (SKY_B - GND_B) * hemi) * gb;
+                if (fuzz > 0) {                                  // come lo shader: luce che avvolge e bordo vellutato
+                    float wrap = Math.max((nx * lvx + ny * lvy + nz * lvz + 0.4f) / 1.4f, 0f);
+                    float rim = (float) Math.pow(1 - Math.max(0, nx * vx + ny * vy + nz * vz), 2);
+                    float ar0 = GND_R + (SKY_R - GND_R) * hemi, ag0 = GND_G + (SKY_G - GND_G) * hemi, ab0 = GND_B + (SKY_B - GND_B) * hemi;
+                    float fr_ = ar * (SUN_R * wrap * 0.8f + ar0 * 1.5f / 1.6f + (SUN_R * 0.42f + ar0 * 0.9f / 1.6f) * rim) * gr;
+                    float fg_ = ag * (SUN_G * wrap * 0.8f + ag0 * 1.5f / 1.6f + (SUN_G * 0.42f + ag0 * 0.9f / 1.6f) * rim) * gg;
+                    float fb_ = ab * (SUN_B * wrap * 0.8f + ab0 * 1.5f / 1.6f + (SUN_B * 0.42f + ab0 * 0.9f / 1.6f) * rim) * gb;
+                    cr += (fr_ - cr) * fuzz; cg += (fg_ - cg) * fuzz; cb += (fb_ - cb) * fuzz;
+                }
                 if (spec > 0) {
                     float hx = lvx + vx, hy = lvy + vy, hz = lvz + vz;
                     float hl = (float) Math.sqrt(hx * hx + hy * hy + hz * hz);

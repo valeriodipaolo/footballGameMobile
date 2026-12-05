@@ -57,6 +57,8 @@ public final class Soccer {
         public float dribCool;
         /** Affondo del tackle pulito in corso: secondi che restano (il piede va sul pallone). */
         public float stab;
+        /** Portiere: altezza prevista del pallone quando arriva (per l'animazione del tuffo), istante dell'ultima respinta e dell'ultima presa. */
+        public float diveH = 0.5f, parryAt = -9f, catchAt = -9f;
         boolean dodged;
         final float baseX, baseF;
 
@@ -842,6 +844,8 @@ public final class Soccer {
             float dx = q.reactX - q.x;
             if (t < DIVE_T && Math.abs(dx) > 0.7f) {
                 q.state = DIVE; q.stT = 0;
+                float ta = Math.max(0f, t);
+                q.diveH = Math.max(0.12f, Math.min(2.4f, by + bvy * ta - 0.5f * G * ta * ta));
                 q.vx = Math.signum(dx) * Math.min(KEEPER_DIVE * q.diveK * (q.team == ROBOTS ? 1f : F.dive) * Math.max(1f, GW / 1.8f * 0.85f), Math.abs(dx) / Math.max(0.15f, t * 0.9f));
                 q.vz = 0;
             }
@@ -1077,11 +1081,13 @@ public final class Soccer {
                 bvx = bvx * 0.4f + (rnd.nextFloat() - 0.5f) * 6f;
                 bvy = 3f;
                 best.noTouch = 0.5f;
+                best.parryAt = time;
                 lastTouch = idx(best);
                 longShot = false;
                 return;
             }
             if (lastTouch >= 0 && p[lastTouch].team != best.team) saves[best.team]++;
+            best.catchAt = time;
             owner = idx(best);
             best.state = HOLD;
             best.holdT = 0;

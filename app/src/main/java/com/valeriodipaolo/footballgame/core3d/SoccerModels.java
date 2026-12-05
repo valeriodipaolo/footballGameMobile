@@ -25,6 +25,7 @@ final class SoccerModels {
         Mesh m = b.build(Img.FOE_FUR, false, true);
         m.spec = 0.08f;
         m.shine = 10f;
+        m.fuzz = 1f;
         return m;
     }
 
@@ -44,9 +45,16 @@ final class SoccerModels {
         final Mesh[] tail = new Mesh[5];
         /** Parti luminose (occhi dei cyborg e dei draghi, luci sul corpo): sulla testa e sul busto; possono mancare. */
         Mesh glowHead, glowBody;
-        /** Perni rispetto all'origine del modello (a terra, tra le zampe), robot e scimmie guardano verso +z. */
-        static final float NECK_Y = 0.70f, NECK_Z = 0.40f, SH_X = 0.095f, SH_Y = 0.5f, SH_Z = 0.21f, HIP_X = 0.1f, HIP_Y = 0.48f, HIP_Z = -0.27f;
-        static final float TAIL_Y = 0.54f, TAIL_Z = -0.43f, ARM = 0.24f, THIGH = 0.24f, TAIL_SEG = 0.16f;
+        /** Occhi lucidi (riflesso forte e piccolo), sulla testa; possono mancare. */
+        Mesh eyes;
+        /**
+         * Scheletro della specie: perni rispetto all'origine del modello (a terra, tra le zampe; si guarda verso +z), lunghezza
+         * di braccio e coscia, pezzo di coda. Ogni specie ha le sue proporzioni (i gorilla braccia lunghe e gambe corte...).
+         */
+        float NECK_Y = 0.70f, NECK_Z = 0.40f, SH_X = 0.095f, SH_Y = 0.5f, SH_Z = 0.21f, HIP_X = 0.1f, HIP_Y = 0.48f, HIP_Z = -0.27f;
+        float TAIL_Y = 0.54f, TAIL_Z = -0.43f, ARM = 0.24f, THIGH = 0.24f, TAIL_SEG = 0.16f;
+        /** Piega di riposo di braccia e gambe (le zampe toccano terra) e quanto la coda sta alta. */
+        float restLegA = -0.38f, restLegB = 0.72f, restArmA = 0.05f, restArmB = 0.04f;
     }
 
     /** Pelo brizzolato: il colore di base (ventre → dorso) varia peli a peli, chiaro e scuro, con riflessi oliva. */
@@ -137,7 +145,7 @@ final class SoccerModels {
         // arti: muscolo che si assottiglia, gomito e ginocchio arrotondati, mani e piedi neri con le dita
         b = new MeshBuilder();
         mk = b.mark();
-        furTube2(b, new float[][] {{0, 0.04f, 0}, {0, -0.04f, 0.006f}, {0, -0.12f, 0.004f}, {0, -0.19f, 0}, {0, -Monkey.ARM, -0.004f}}, new float[] {0.058f, 0.054f, 0.047f, 0.04f, 0.035f}, side, 14);
+        furTube2(b, new float[][] {{0, 0.04f, 0}, {0, -0.04f, 0.006f}, {0, -0.12f, 0.004f}, {0, -0.19f, 0}, {0, -k.ARM, -0.004f}}, new float[] {0.058f, 0.054f, 0.047f, 0.04f, 0.035f}, side, 14);
         b.rough(mk, 0.004f, 30f, 3, false);
         k.upperArm = fur(b);
         b = new MeshBuilder();
@@ -147,7 +155,7 @@ final class SoccerModels {
         k.foreArm = fur(b);
         b = new MeshBuilder();
         mk = b.mark();
-        furTube2(b, new float[][] {{0, 0.05f, 0.012f}, {0, -0.03f, 0.022f}, {0, -0.1f, 0.018f}, {0, -0.17f, 0.008f}, {0, -Monkey.THIGH, 0}}, new float[] {0.092f, 0.08f, 0.064f, 0.05f, 0.04f}, coat, 14);
+        furTube2(b, new float[][] {{0, 0.05f, 0.012f}, {0, -0.03f, 0.022f}, {0, -0.1f, 0.018f}, {0, -0.17f, 0.008f}, {0, -k.THIGH, 0}}, new float[] {0.092f, 0.08f, 0.064f, 0.05f, 0.04f}, coat, 14);
         b.rough(mk, 0.005f, 26f, 5, false);
         k.thigh = fur(b);
         b = new MeshBuilder();
@@ -160,8 +168,8 @@ final class SoccerModels {
             b = new MeshBuilder();
             float r0 = 0.038f - i * 0.0055f, r1 = r0 - 0.0055f;
             FoeModels.Paint tp = i < 4 ? grizzle(BELLY, BACK, 0.2f) : FoeModels.along(BACK, TIP);
-            furTube2(b, new float[][] {{0, 0, 0.012f}, {0, 0, -Monkey.TAIL_SEG * 0.5f}, {0, 0, -Monkey.TAIL_SEG - 0.012f}}, new float[] {r0, (r0 + r1) / 2, Math.max(0.01f, r1)}, tp, 10);
-            if (i == 4) FoeModels.ballZ(b, 0, 0, -Monkey.TAIL_SEG - 0.01f, 0.013f, 0.013f, 0.03f, 8, 5, FoeModels.flat(TIP), 0, 0);
+            furTube2(b, new float[][] {{0, 0, 0.012f}, {0, 0, -k.TAIL_SEG * 0.5f}, {0, 0, -k.TAIL_SEG - 0.012f}}, new float[] {r0, (r0 + r1) / 2, Math.max(0.01f, r1)}, tp, 10);
+            if (i == 4) FoeModels.ballZ(b, 0, 0, -k.TAIL_SEG - 0.01f, 0.013f, 0.013f, 0.03f, 8, 5, FoeModels.flat(TIP), 0, 0);
             k.tail[i] = fur(b);
         }
         return k;

@@ -559,7 +559,17 @@ public final class HeroModel {
     public static final float RUN_CADENCE = 0.8f;
     private static final float R_SWING = 1.3f, R_ARM = 0.85f, R_BOB = 1.7f, R_LEAN = 1.25f, R_ROLL = 1.8f, R_TWIST = 1.5f, R_LIFT = 1.2f, R_SPREAD = 0.12f;
     private float animT = -1, landT = 0, liftT = 0;
-    private float sLegA, sLegB, sArmA, sArmB, sElbA, sElbB, sKneeA, sKneeB, sAnkA, sAnkB, sSpread, sLegSpread, sTuck;
+    private float sLegA, sLegB, sArmA, sArmB, sElbA, sElbB, sKneeA, sKneeB, sAnkA, sAnkB, sSpread, sSpreadB, sLegSpread, sTuck;
+    /**
+     * Posa imposta da fuori (portiere, calcio al pallone), null = animazione normale. Valori, in radianti: coscia sinistra e
+     * destra (negativo = avanti), ginocchi (positivo = piegato), braccia (negativo = avanti/in alto), gomiti (negativo =
+     * piegato), apertura di lato delle due braccia, apertura delle gambe, caviglie. L'animazione passa alla posa con dolcezza.
+     */
+    public float[] pose;
+    public static final int P_LEG_A = 0, P_LEG_B = 1, P_KNEE_A = 2, P_KNEE_B = 3, P_ARM_A = 4, P_ARM_B = 5, P_ELB_A = 6, P_ELB_B = 7,
+            P_SPREAD_A = 8, P_SPREAD_B = 9, P_LEG_SPREAD = 10, P_ANK_A = 11, P_ANK_B = 12, P_COUNT = 13;
+    /** Velocità con cui si raggiunge la posa imposta (più alta = più secca). */
+    public float poseRate = 26f;
     private boolean wasGround = true;
     private final float[] mb = new float[16], mt = new float[16];
 
@@ -654,15 +664,23 @@ public final class HeroModel {
                 tSpread = 0.1f;
             }
         }
-        float k = first ? 1f : Math.min(1f, dt * (air || spin ? 28f : gp[12] > 0 ? 60f : 32f));   // il ciclo reale segue le pose senza ritardo
+        float tSpreadB = tSpread;
+        boolean posed = pose != null;
+        if (posed) {
+            tLegA = pose[P_LEG_A]; tLegB = pose[P_LEG_B]; tKneeA = pose[P_KNEE_A]; tKneeB = pose[P_KNEE_B];
+            tArmA = pose[P_ARM_A]; tArmB = pose[P_ARM_B]; tElbA = pose[P_ELB_A]; tElbB = pose[P_ELB_B];
+            tSpread = pose[P_SPREAD_A]; tSpreadB = pose[P_SPREAD_B]; tLegSpread = pose[P_LEG_SPREAD]; tAnkA = pose[P_ANK_A]; tAnkB = pose[P_ANK_B];
+            tTuck = 0f;
+        }
+        float k = first ? 1f : Math.min(1f, dt * (posed ? poseRate : air || spin ? 28f : gp[12] > 0 ? 60f : 32f));   // il ciclo reale segue le pose senza ritardo
         sLegA = lerp(sLegA, tLegA, k); sLegB = lerp(sLegB, tLegB, k);
         sArmA = lerp(sArmA, tArmA, k); sArmB = lerp(sArmB, tArmB, k); sElbA = lerp(sElbA, tElbA, k); sElbB = lerp(sElbB, tElbB, k); sKneeA = lerp(sKneeA, tKneeA, k); sKneeB = lerp(sKneeB, tKneeB, k);
         sAnkA = lerp(sAnkA, tAnkA, k); sAnkB = lerp(sAnkB, tAnkB, k);
-        sSpread = lerp(sSpread, tSpread, k); sLegSpread = lerp(sLegSpread, tLegSpread, k); sTuck = lerp(sTuck, tTuck, k);
+        sSpread = lerp(sSpread, tSpread, k); sSpreadB = lerp(sSpreadB, tSpreadB, k); sLegSpread = lerp(sLegSpread, tLegSpread, k); sTuck = lerp(sTuck, tTuck, k);
 
         // corpo: rimbalzo a ogni passo, inclinazione in avanti con la velocità, ondeggio di bacino e spalle
         float bob = 0, lean = 0, roll = 0, twist = 0, sy = 1f, sxz = 1f;
-        if (!air && !spin) {
+        if (!air && !spin && !posed) {
             float sn = (float) Math.sin(ph);
             float step = (Math.abs(sn) * (1f - gp[6]) + sn * sn * gp[6]) * amp;          // rimbalzo secco o ondulato, secondo lo stile
             bob = 0.055f * bobK * R_BOB * step * gp[5] + 0.0175f * (float) Math.sin(pTime * 3.2f) * (1f - amp);
@@ -682,7 +700,7 @@ public final class HeroModel {
             sy = 1f + 0.07f * landSq * u; sxz = 1f - 0.04f * landSq * u;
         }
         System.arraycopy(base, 0, mb, 0, 16);                 // mb = bacino: rimbalzo e schiacciamento, le gambe partono da qui
-        if (gp[12] > 0 && !air && !spin) {                    // il bacino scende quanto serve perché il piede più basso tocchi terra
+        if (gp[12] > 0 && !air && !spin && !posed) {          // il bacino scende quanto serve perché il piede più basso tocchi terra
             float ext = Math.max(legExt(sLegA, sKneeA), legExt(sLegB, sKneeB));
             bob -= Math.max(0f, LEG_LEN - ext) * 0.6f;         // non del tutto: il piede che si allunga davanti sta per toccare
             float u = ph / (2f * (float) Math.PI);              // fase di volo dopo ogni spinta: entrambi i piedi staccati
@@ -715,15 +733,15 @@ public final class HeroModel {
         }
         if (cape != null) g.draw(cape, mt, 1, 1, 1, 1, 0);
         // gambe: la gamba che avanza si solleva, quella che spinge resta a terra
-        float liftA = (!air && !spin) ? Math.max(0f, (float) Math.cos(ph)) * 0.05f * liftK * R_LIFT * amp * gp[10] : 0f;
-        float liftB = (!air && !spin) ? Math.max(0f, -(float) Math.cos(ph)) * 0.05f * liftK * R_LIFT * amp * gp[10] : 0f;
+        float liftA = (!air && !spin && !posed) ? Math.max(0f, (float) Math.cos(ph)) * 0.05f * liftK * R_LIFT * amp * gp[10] : 0f;
+        float liftB = (!air && !spin && !posed) ? Math.max(0f, -(float) Math.cos(ph)) * 0.05f * liftK * R_LIFT * amp * gp[10] : 0f;
         limb(g, mb, leg, -0.1f, 0.37f + liftA, 0, -sLegSpread, sLegA);
         lowerLeg(g, sKneeA, sAnkA);
         limb(g, mb, leg, 0.1f, 0.37f + liftB, 0, sLegSpread, sLegB);
         lowerLeg(g, sKneeB, sAnkB);
         limb(g, mt, arm, -0.275f, 0.79f, 0, -sSpread, sArmA);
         forearm(g, sElbA);
-        limb(g, mt, arm, 0.275f, 0.79f, 0, sSpread, sArmB);
+        limb(g, mt, arm, 0.275f, 0.79f, 0, sSpreadB, sArmB);
         forearm(g, sElbB);
     }
 

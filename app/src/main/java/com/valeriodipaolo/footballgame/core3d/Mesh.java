@@ -18,6 +18,8 @@ public final class Mesh {
     /** Materiale: forza e durezza del riflesso (spec 0 = opaco), e se i bordi trasparenti vengono scartati (fogliame). */
     public float spec = 0f, shine = 16f;
     public boolean cutout;
+    /** Pelliccia: luce morbida che avvolge il corpo e riflesso vellutato sui bordi (0 = superficie liscia). */
+    public float fuzz = 0f;
     /** Getta un'ombra vera (il terreno, l'erba e i fiori no: non servono e costano). */
     public boolean castShadow = true;
     /** Sfera che contiene la mesh (nelle sue coordinate): serve a saltare nelle ombre quello che è lontano. */

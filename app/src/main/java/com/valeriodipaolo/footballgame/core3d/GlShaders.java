@@ -64,6 +64,7 @@ public final class GlShaders {
             + "uniform vec3 uLightV;\n"                     // verso il sole, nello spazio della camera
             + "uniform vec3 uUpV;\n"                        // l'alto, nello spazio della camera
             + "uniform vec2 uSpec;\n"                       // forza e durezza del riflesso
+            + "uniform float uFuzz;\n"                      // pelliccia: luce che avvolge e bordo vellutato
             + "uniform float uOpaque;\n"
             + "uniform float uCut;\n"
             + "uniform float uEmissive;\n"
@@ -112,6 +113,13 @@ public final class GlShaders {
             + "  float sh = nl > 0.0 ? sunLight(nl) : 1.0;\n"
             + "  nl *= sh;\n"
             + "  vec3 c = alb * (sun * (nl * 0.85) + amb * 1.6) * uGrade;\n"
+            + "  if (uFuzz > 0.0) {\n"                      // il pelo diffonde la luce oltre il terminatore e brilla sui bordi controluce
+            + "    float wrap = max((dot(n, uLightV) + 0.4) / 1.4, 0.0) * mix(0.35, 1.0, sh);\n"
+            + "    float rim = pow(1.0 - max(dot(n, v), 0.0), 2.0);\n"
+            + "    vec3 furc = alb * (sun * (wrap * 0.8) + amb * 1.5);\n"
+            + "    furc += alb * (sun * (0.12 + 0.3 * sh) + amb * 0.9) * rim;\n"
+            + "    c = mix(c, furc * uGrade, uFuzz);\n"
+            + "  }\n"
             + "  if (uCut > 0.5) c += alb * sun * 0.3 * max(-dot(n, uLightV), 0.0) * sunLight(0.5) * uGrade;\n"   // foglie in controluce
             + "  if (uSpec.x > 0.0) {\n"
             + "    vec3 h = normalize(uLightV + v);\n"

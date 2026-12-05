@@ -35,9 +35,13 @@ Nasce dal livello 48 (calcetto) di [platformGameMobile](https://github.com/valer
 - `core3d/Soccer.java` — regole della partita, misure dei campi e intelligenza dei giocatori (Java puro, senza grafica).
 - `core3d/Match.java` — menu, scelta del campo, traguardi, salvataggio, vittoria o sconfitta; passo fisso a 120 Hz.
 - `core3d/SoccerScene.java` — camera e disegno: campo, sponde, porte, fari, acacie, giocatori animati, pallone che rotola.
+  Portieri: attesa sulle punte, tuffo disteso all'altezza del pallone (braccia sopra la testa se è alto, schiaffo nella
+  respinta), atterraggio sul fianco e rialzata; presa con le braccia che stringono il pallone al petto; rinvio.
+  Il robot ha pose complete di braccia e gambe (calcio, tuffo, presa).
 - `core3d/SoccerModels.java` — modelli: cercopiteco a pezzi, pallone, porte, reti, fari, acacia. `HeroModel.java` — il robot.
 - `core3d/Foes.java` — le cinque squadre avversarie (nomi, colori, profili di gioco); `core3d/Creatures.java` — i modelli di
-  tigre, gorilla, cyborg e drago, sullo stesso scheletro del babbuino (stessa animazione).
+  tigre, gorilla, cyborg e drago: corpo modellato per anatomia (spina dorsale, muscoli, zampe, artigli, occhi lucidi), ognuno
+  con il suo scheletro (spalle, anche, collo, coda) e proporzioni; la pelliccia ha uno shader con luce morbida e bordo chiaro.
 - `core3d/FoeModels.java`, `MeshBuilder.java`, `Mesh.java`, `Mat4.java` — attrezzi di modellazione e matrici.
 - `core3d/Hud.java` — menu dei campi e delle squadre, tabellone, joystick, tre tasti, schermata finale. `core/Controls.java` — posizione dei tasti.
 - `GlRenderer.java` (OpenGL con ombre e bagliore), `MatchView.java` (tocchi), `MainActivity.java`, `AndroidPainter.java`, `AndroidSave.java`.
