@@ -32,6 +32,10 @@ public final class Soccer {
     static final float G = 18f;
     private static final float SPEED = 6.2f, M_SPEED = 5.8f, M_BALL = 5.3f, DRIB_SPEED = 7.2f;
     private static final float TACKLE_V = 9.5f, TACKLE_T = 0.5f, TACKLE_REACH = 1.0f;
+    /** Il portiere si tuffa quando al pallone mancano meno di DIVE_T secondi. */
+    static final float DIVE_T = 0.38f;
+    /** Portiere sui tiri: velocità dei passetti laterali ed errore (metri) nel leggere dove arriverà il pallone. */
+    static final float KEEPER_SHUFFLE = 1.2f, KEEPER_ERR = 1.0f, KEEPER_DIVE = 3.2f;
     /** Tackle pulito: arriva solo sul pallone a un passo, davanti; se riesce si riparte subito col pallone. */
     static final float CLEAN_REACH = 1.25f;
     /** Affondo del tackle pulito: durata e velocità massima. */
@@ -44,7 +48,7 @@ public final class Soccer {
         public final boolean keeper;
         public float x, z, vx, vz, yaw, runPhase, stT, y, vy;
         public int state;
-        float dvx, dvz, cool, noTouch, think, downT, react = -1f, reactX, holdT;
+        float dvx, dvz, cool, noTouch, think, downT, react = -1f, reactX, holdT, misread, diveK = 1f;
         /** Attesa prima del prossimo dribbling (giravolta o salto). */
         public float dribCool;
         /** Affondo del tackle pulito in corso: secondi che restano (il piede va sul pallone). */
@@ -442,7 +446,9 @@ public final class Soccer {
             float mag = Math.max(0.4f, Math.min(1f, Math.abs(side) * 1.8f));
             aim = Math.signum(jx) * mag * (GW - 0.32f);
         } else aim = (p[N].x > 0 ? -1 : 1) * (GW - 0.4f);               // levetta dritta o ferma: dalla parte opposta al portiere
-        float noisy = aim + (float) rnd.nextGaussian() * 0.05f;
+        // da lontano il tiro è meno preciso (può finire fuori o centrale), ma resta sempre dal lato scelto
+        float far = Math.max(0f, dist(c.x, c.z, 0, HZ) - 9f * SZ);
+        float noisy = aim + (float) rnd.nextGaussian() * (0.05f + 0.03f * far);
         if (Math.signum(noisy) != Math.signum(aim)) noisy = Math.signum(aim) * 0.1f;     // l'imprecisione non sposta il tiro dall'altra parte
         launch(c, noisy, h, lineZ, speed);
         shots[ROBOTS]++;
@@ -801,18 +807,32 @@ public final class Soccer {
             float cx = bx + bvx * t;
             float tg = (gz - bz) / bvz, gx = bx + bvx * tg;                 // dove passa sulla linea di porta
             if (t > 0 && t < 1.6f && Math.abs(gx) < GW + 0.6f) {
-                if (q.react < 0) { q.react = (q.team == ROBOTS ? 0.13f : 0.16f) + rnd.nextFloat() * 0.1f; q.reactX = cx; }
+                if (q.react < 0) {
+                    q.react = (q.team == ROBOTS ? 0.13f : 0.16f) + rnd.nextFloat() * 0.1f;
+                    q.reactX = cx;
+                    q.misread = (float) rnd.nextGaussian() * KEEPER_ERR;      // valuta la traiettoria con un po' di errore
+                    q.diveK = 0.75f + 0.4f * rnd.nextFloat();                 // e non ogni tuffo riesce uguale
+                }
             }
         } else q.react = -1f;
-        if (q.react > 0) {
-            q.react -= dt;
-            if (q.react <= 0) {
-                float dx = q.reactX - q.x;
-                if (Math.abs(dx) > 0.7f) { q.state = DIVE; q.stT = 0; q.vx = Math.signum(dx) * Math.min(4.5f * Math.max(1f, GW / 1.8f * 0.85f), Math.abs(dx) / 0.32f); q.vz = 0; }
-                else tx = q.reactX;
+        if (q.react > 0) q.react = Math.max(0f, q.react - dt);
+        if (q.react == 0f && incoming) {
+            // visto il tiro: si sposta verso dove arriverà il pallone e si tuffa solo all'ultimo (il tuffo dura poco più di mezzo
+            // secondo: tuffandosi subito, sui tiri da lontano il portiere sarebbe già a terra quando arriva il pallone)
+            float t = (q.z - bz) / bvz;
+            q.reactX = bx + bvx * Math.max(0f, t) + q.misread * Math.min(1f, 0.5f + t);   // l'errore si corregge solo in parte
+            float dx = q.reactX - q.x;
+            if (t < DIVE_T && Math.abs(dx) > 0.7f) {
+                q.state = DIVE; q.stT = 0;
+                q.vx = Math.signum(dx) * Math.min(KEEPER_DIVE * q.diveK * Math.max(1f, GW / 1.8f * 0.85f), Math.abs(dx) / Math.max(0.15f, t * 0.9f));
+                q.vz = 0;
             }
         }
-        if (q.react <= 0 && q.react > -0.5f) { tx = q.reactX; lineZ = q.z; }
+        if (q.react >= 0f && incoming) {                                  // passetti laterali verso il pallone: non velocissimi
+            tx = q.reactX; lineZ = q.z;
+            go(q, tx, lineZ, KEEPER_SHUFFLE);
+            return;
+        }
         go(q, tx, lineZ, 4.6f * Math.max(1f, SX * 0.9f));
     }
 
