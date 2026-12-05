@@ -55,13 +55,13 @@ public final class Hud {
         float ix = m, iy = 1.3f * s, isz = 0.85f * s;
         p.image(Img.COIN, ix, iy, isz, isz, false, w.coinOwned ? 1f : w.coinSaved() ? 0.6f : 0.3f);
         p.image(Img.GEM_FULL, ix + isz * 1.25f, iy, isz, isz, false, w.gemOwned ? 1f : w.gemSaved() ? 0.6f : 0.35f);
-        p.text(Match.TITLES[w.level], sw / 2, base - 0.52f * s, 0.3f * s, Painter.ALIGN_CENTER, 0xFFFFE082);
+        p.text(Match.TITLES[w.level] + " - " + Foes.NAMES[w.foe], sw / 2, base - 0.52f * s, 0.3f * s, Painter.ALIGN_CENTER, 0xFFFFE082);
         float bw = 7.2f * s, bx = sw / 2 - bw / 2, by = base - 0.15f * s;
         p.rect(bx, by, bw, 0.9f * s, 0xB0101820);
         p.rect(bx, by, 0.12f * s, 0.9f * s, 0xFF4FC3F7);
-        p.rect(bx + bw - 0.12f * s, by, 0.12f * s, 0.9f * s, 0xFFB0A070);
+        p.rect(bx + bw - 0.12f * s, by, 0.12f * s, 0.9f * s, Foes.COLORS[sc.foe]);
         p.text("ROBOT", bx + 0.35f * s, by + 0.62f * s, 0.4f * s, Painter.ALIGN_LEFT, 0xFFB3E5FC);
-        p.text("BABBUINI", bx + bw - 0.35f * s, by + 0.62f * s, 0.4f * s, Painter.ALIGN_RIGHT, 0xFFF0E0B0);
+        p.text(Foes.NAMES[sc.foe], bx + bw - 0.35f * s, by + 0.62f * s, 0.4f * s, Painter.ALIGN_RIGHT, Foes.COLORS[sc.foe]);
         p.text(sc.goalsR + " - " + sc.goalsM, sw / 2, by + 0.7f * s, 0.62f * s, Painter.ALIGN_CENTER, WHITE);
         p.text(sc.golden ? "GOLDEN GOL" : clock(sc.clock), sw / 2, by + 1.45f * s, 0.42f * s, Painter.ALIGN_CENTER, sc.golden ? 0xFFFFD54F : (sc.clock < 20f ? 0xFFFF8A80 : WHITE));
         if (sc.msg != null && sc.msgT > 0) {
@@ -112,58 +112,67 @@ public final class Hud {
         }
     }
 
-    // ------------------------------------------------------------------ menu dei campi
+    // ------------------------------------------------------------------ menu: campi e avversari
 
-    /** Riquadro del campo i nel menu: x, y, larghezza, altezza. */
-    private static float[] card(int i, float sw, float sh) {
-        float s = sh / 12f, cw = Math.min(0.36f * sw, 7.5f * s), ch = 6.3f * s, gap = 0.6f * s;
+    /** Riquadro dell'avversario foe sul campo lv nel menu: x, y, larghezza, altezza. */
+    private static float[] card(int lv, int foe, float sw, float sh) {
+        float s = sh / 12f, cw = Math.min(0.45f * sw, 10f * s), ch = 1.38f * s, gap = 0.5f * s;
         float x0 = sw / 2 - cw - gap / 2;
-        return new float[] {x0 + i * (cw + gap), 3.4f * s, cw, ch};
+        return new float[] {x0 + lv * (cw + gap), 3.15f * s + foe * (ch + 0.12f * s), cw, ch};
     }
 
-    /** Campo scelto toccando il menu (-1 se il tocco cade fuori dai riquadri). */
+    /** Partita scelta toccando il menu: campo * Foes.COUNT + avversario (-1 se il tocco cade fuori dai riquadri). */
     public static int menuHit(float x, float y, float sw, float sh) {
-        for (int i = 0; i < Soccer.LEVELS; i++) {
-            float[] c = card(i, sw, sh);
-            if (x >= c[0] && x <= c[0] + c[2] && y >= c[1] && y <= c[1] + c[3]) return i;
+        for (int lv = 0; lv < Soccer.LEVELS; lv++) {
+            for (int f = 0; f < Foes.COUNT; f++) {
+                float[] c = card(lv, f, sw, sh);
+                if (x >= c[0] && x <= c[0] + c[2] && y >= c[1] && y <= c[1] + c[3]) return lv * Foes.COUNT + f;
+            }
         }
         return -1;
     }
 
     private static void menu(Match w, Painter p, float sw, float sh, float s) {
-        p.rect(0, 0, sw, sh, 0x80000000);
-        p.text("CALCETTO SAVANA", sw / 2, 1.7f * s, 1.0f * s, Painter.ALIGN_CENTER, 0xFFFFE082);
-        p.text("Robot contro babbuini: scegli il campo", sw / 2, 2.6f * s, 0.45f * s, Painter.ALIGN_CENTER, WHITE);
-        for (int i = 0; i < Soccer.LEVELS; i++) {
-            float[] c = card(i, sw, sh);
-            p.rect(c[0], c[1], c[2], c[3], 0xD0101820);
-            p.rect(c[0], c[1], c[2], 0.14f * s, i == 0 ? 0xFF4FC3F7 : 0xFFFFB74D);
-            float cx = c[0] + c[2] / 2;
-            p.text((i + 1) + ". " + Match.TITLES[i], cx, c[1] + 1.2f * s, 0.5f * s, Painter.ALIGN_CENTER, WHITE);
-            p.text(Match.SUBTITLES[i], cx, c[1] + 2.0f * s, 0.34f * s, Painter.ALIGN_CENTER, 0xFFB0BEC5);
-            // disegnino del campo: proporzioni e porte del campo vero
-            float fw = i == 0 ? 1.25f * s : 1.6f * s, fh = i == 0 ? 2.0f * s : 2.5f * s, gw = (i == 0 ? 0.36f : 0.52f) * fw;
-            float fx = cx - fw / 2, fy = c[1] + 2.4f * s + (2.5f * s - fh) / 2;
-            p.rect(fx, fy, fw, fh, 0xFF4E9A3E);
-            p.rect(fx, fy + fh / 2 - 0.02f * s, fw, 0.04f * s, 0xFFFFFFFF);
-            p.rect(cx - gw / 2, fy - 0.08f * s, gw, 0.1f * s, 0xFFFFFFFF);
-            p.rect(cx - gw / 2, fy + fh - 0.02f * s, gw, 0.1f * s, 0xFFFFFFFF);
-            float isz = 0.7f * s, iy = c[1] + c[3] - 0.9f * s;
-            p.image(Img.COIN, cx - isz * 1.2f, iy, isz, isz, false, w.coinSaved(i) ? 1f : 0.25f);
-            p.image(Img.GEM_FULL, cx + isz * 0.2f, iy, isz, isz, false, w.gemSaved(i) ? 1f : 0.25f);
+        p.rect(0, 0, sw, sh, 0x90000000);
+        p.text("CALCETTO SAVANA", sw / 2, 1.25f * s, 0.85f * s, Painter.ALIGN_CENTER, 0xFFFFE082);
+        p.text("Robot contro le belve: batti una squadra per sbloccare la successiva", sw / 2, 1.95f * s, 0.38f * s, Painter.ALIGN_CENTER, WHITE);
+        for (int lv = 0; lv < Soccer.LEVELS; lv++) {
+            float[] c0 = card(lv, 0, sw, sh);
+            p.text(Match.TITLES[lv], c0[0] + c0[2] / 2, 2.6f * s, 0.42f * s, Painter.ALIGN_CENTER, lv == 0 ? 0xFF81D4FA : 0xFFFFCC80);
+            p.text(Match.SUBTITLES[lv], c0[0] + c0[2] / 2, 3.0f * s, 0.27f * s, Painter.ALIGN_CENTER, 0xFFB0BEC5);
+            for (int f = 0; f < Foes.COUNT; f++) {
+                float[] c = card(lv, f, sw, sh);
+                boolean open = w.unlocked(lv, f), won = w.beaten(lv, f);
+                p.rect(c[0], c[1], c[2], c[3], open ? 0xD8101820 : 0xA0101418);
+                p.rect(c[0], c[1], 0.12f * s, c[3], open ? Foes.COLORS[f] : 0xFF455A64);
+                float tx = c[0] + 0.4f * s;
+                int col = open ? WHITE : 0xFF78909C;
+                p.text((f + 1) + ". " + Foes.NAMES[f], tx, c[1] + 0.6f * s, 0.42f * s, Painter.ALIGN_LEFT, open ? Foes.COLORS[f] : col);
+                String sub = open ? Foes.HINTS[f] : "Batti " + Foes.ART[f - 1].toLowerCase() + " " + Foes.NAMES[f - 1].toLowerCase() + " per sbloccare";
+                p.text(sub, tx, c[1] + 1.1f * s, 0.27f * s, Painter.ALIGN_LEFT, open ? 0xFFB0BEC5 : 0xFF78909C);
+                // difficoltà: cinque tacche, piene quante le stelle
+                float dx = c[0] + c[2] * 0.53f, dw = 0.22f * s;
+                for (int k = 0; k < 5; k++)
+                    p.rect(dx + k * (dw + 0.08f * s), c[1] + 0.32f * s, dw, 0.3f * s, k < Foes.stars(f) ? (open ? 0xFFFF7043 : 0xFF5D4037) : 0x50FFFFFF);
+                float isz = 0.6f * s, ix = c[0] + c[2] - 2.1f * s, iy = c[1] + 0.7f * s;
+                if (open) {
+                    p.image(Img.COIN, ix, iy, isz, isz, false, w.coinSaved(lv, f) ? 1f : 0.22f);
+                    p.image(Img.GEM_FULL, ix + 0.7f * s, iy, isz, isz, false, w.gemSaved(lv, f) ? 1f : 0.22f);
+                    if (won) p.text("VINTA", c[0] + c[2] - 0.25f * s, iy + 0.48f * s, 0.27f * s, Painter.ALIGN_RIGHT, 0xFF9CCC65);
+                } else p.text("BLOCCATA", c[0] + c[2] - 0.3f * s, c[1] + 1.0f * s, 0.32f * s, Painter.ALIGN_RIGHT, 0xFF78909C);
+            }
         }
-        p.text("Tocca un campo per giocare", sw / 2, 10.6f * s, 0.45f * s, Painter.ALIGN_CENTER, 0xFFFFE082);
     }
 
     // ------------------------------------------------------------------ fine partita
 
     /** Tasti della schermata finale: x, y, larghezza, altezza del tasto i (0 rivincita, 1 cambia campo). */
     private static float[] endBtn(int i, float sw, float sh) {
-        float s = sh / 12f, bw = 4.2f * s, bh = 1.1f * s, gap = 0.6f * s;
+        float s = sh / 12f, bw = 4.8f * s, bh = 1.1f * s, gap = 0.6f * s;
         return new float[] {sw / 2 - bw - gap / 2 + i * (bw + gap), 8.5f * s, bw, bh};
     }
 
-    /** Tasto toccato nella schermata finale: 0 rivincita, 1 cambia campo, -1 nessuno. */
+    /** Tasto toccato nella schermata finale: 0 rivincita (o, vinta la partita, la squadra successiva), 1 menu, -1 nessuno. */
     public static int endHit(float x, float y, float sw, float sh) {
         for (int i = 0; i < 2; i++) {
             float[] b = endBtn(i, sw, sh);
@@ -178,7 +187,9 @@ public final class Hud {
         boolean won = w.state == Match.WON;
         p.rect(0, 0, sw, sh, 0x99000000);
         p.text(won ? "VITTORIA!" : "SCONFITTA", sw / 2, 3.3f * s, 1.1f * s, Painter.ALIGN_CENTER, WHITE);
-        p.text("Robot " + sc.goalsR + " - " + sc.goalsM + " Babbuini", sw / 2, 4.6f * s, 0.6f * s, Painter.ALIGN_CENTER, WHITE);
+        p.text("Robot " + sc.goalsR + " - " + sc.goalsM + " " + Foes.NAMES[sc.foe].charAt(0) + Foes.NAMES[sc.foe].substring(1).toLowerCase(), sw / 2, 4.6f * s, 0.6f * s, Painter.ALIGN_CENTER, WHITE);
+        if (won && w.unlockedNext)
+            p.text("Sbloccati: " + Foes.NAMES[sc.foe + 1] + "!", sw / 2, 2.2f * s, 0.55f * s, Painter.ALIGN_CENTER, Foes.COLORS[sc.foe + 1]);
         float sz = 1.1f * s, step = 3.6f * s, y0 = 5.3f * s;
         int[] icons = {Img.COIN, Img.GEM_FULL};
         boolean[] owned = {w.coinOwned || w.coinSaved(), w.gemOwned || w.gemSaved()};
@@ -189,7 +200,7 @@ public final class Hud {
             p.text(names[i], x, y0 + sz + 0.55f * s, 0.36f * s, Painter.ALIGN_CENTER, owned[i] ? WHITE : 0xFF9E9E9E);
         }
         if (w.stateTime > 1.6f) {
-            String[] labels = {won ? "GIOCA ANCORA" : "RIVINCITA", "CAMBIA CAMPO"};
+            String[] labels = {won ? (w.hasNext() ? "SFIDA " + Foes.ART[sc.foe + 1] + " " + Foes.NAMES[sc.foe + 1] : "GIOCA ANCORA") : "RIVINCITA", "MENU"};
             for (int i = 0; i < 2; i++) {
                 float[] b = endBtn(i, sw, sh);
                 p.rect(b[0], b[1], b[2], b[3], i == 0 ? 0xFF2E7D32 : 0xFF37474F);

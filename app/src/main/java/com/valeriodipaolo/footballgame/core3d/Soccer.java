@@ -20,6 +20,10 @@ public final class Soccer {
     /** Raggio dell'area di rigore (quarti di cerchio attorno ai pali) e scala del campo rispetto a quello classico. */
     public final float AREA, SX, SZ;
     public final int level;
+    /** Squadra avversaria (indice in Foes) e il suo profilo di gioco; i robot comandati dal computer giocano come i babbuini. */
+    public final int foe;
+    final Foes.Profile F;
+    private static final Foes.Profile BASE = Foes.PROFILES[Foes.BABOONS];
     public static final int N = 5;
     /** Durata della partita in secondi; in parità si va al golden gol. */
     public static final float MATCH = 150f;
@@ -78,6 +82,8 @@ public final class Soccer {
     /** Cambi di robot fatti col tasto (per i test). */
     public int switches;
     public boolean golden;
+    /** Secondi di golden gol giocati: col passare del tempo i portieri si stancano, così la partita non dura all'infinito. */
+    float goldenT;
     public String msg;
     /** Gol segnato con un tiro partito dalla propria metà campo: vale il gettone. */
     public boolean longGoal;
@@ -96,8 +102,13 @@ public final class Soccer {
 
     public Soccer(long seed) { this(seed, 0); }
 
-    public Soccer(long seed, int level) {
+    public Soccer(long seed, int level) { this(seed, level, Foes.BABOONS); }
+
+    /** Partita sul campo level (0 calcetto, 1 campo grande) contro la squadra foe (Foes: babbuini, tigri, gorilla, cyborg, draghi). */
+    public Soccer(long seed, int level, int foe) {
         this.level = Math.max(0, Math.min(LEVELS - 1, level));
+        this.foe = Math.max(0, Math.min(Foes.COUNT - 1, foe));
+        F = Foes.PROFILES[this.foe];
         float[] f = FIELDS[this.level];
         HX = f[0]; HZ = f[1]; GW = f[2]; GH = f[3]; GD = f[4];
         SX = HX / 10f; SZ = HZ / 16f;
@@ -109,6 +120,9 @@ public final class Soccer {
         msg = "CALCIO D'INIZIO!";
         msgT = 1.6f;
     }
+
+    /** Profilo di gioco di chi comanda il computer: la squadra avversaria, oppure i robot (che giocano come i babbuini). */
+    private Foes.Profile prof(P q) { return q.team == MONKEYS ? F : BASE; }
 
     private float wx(P q, float lx) { return q.team == ROBOTS ? lx : -lx; }
     private float wz(P q, float f) { return q.dir() * f; }
@@ -168,6 +182,7 @@ public final class Soccer {
             }
             return;
         }
+        if (golden) goldenT += dt;
         if (!golden) {
             clock -= dt;
             if (clock <= 0) {
@@ -461,7 +476,8 @@ public final class Soccer {
         float tz = s.dir() * (HZ + 0.4f);
         float d = dist(bx, bz, aimX, tz);
         float pressure = nearestFoe(s);
-        float err = 0.12f + d * 0.035f + (pressure < 1.5f ? 0.35f : 0f) + (s.team == MONKEYS ? 0.05f : 0f);
+        float err = 0.12f + d * 0.035f + (pressure < 1.5f ? 0.35f : 0f) + (s.team == MONKEYS ? F.shotErr : 0f);
+        err = Math.max(0.06f, err);
         aimX += (float) rnd.nextGaussian() * err;
         aimY = Math.max(0.15f, aimY + (float) rnd.nextGaussian() * err * 0.5f);
         launch(s, aimX, aimY, tz, speed);
@@ -565,7 +581,7 @@ public final class Soccer {
         if (q.keeper) { keeper(q, dt); return; }
         int me = idx(q);
         P carrier = owner >= 0 ? p[owner] : null;
-        float spd = q.team == MONKEYS ? M_SPEED : SPEED * 0.97f;
+        float spd = q.team == MONKEYS ? M_SPEED * F.speed : SPEED * 0.97f;
         if (carrier == q) { carry(q, dt); return; }
         float tx, tz;
         boolean ours = carrier != null && carrier.team == q.team;
@@ -739,9 +755,9 @@ public final class Soccer {
         float d = dist(q.x, q.z, bx, bz);
         if (q.cool > 0 || c.immune()) return;
         boolean monkey = q.team == MONKEYS;
-        if (d < CLEAN_REACH * 0.95f && rnd.nextFloat() < (monkey ? 1.6f : 0.9f) * dt) {      // da vicino: tackle pulito
-            if (!cleanTackle(q)) q.cool = monkey ? 0.9f : 1.2f;
-        } else if (d > 1.2f && d < 2.0f && rnd.nextFloat() < (monkey ? 0.45f : 0.3f) * dt) {   // un po' più in là: scivolata
+        if (d < CLEAN_REACH * 0.95f && rnd.nextFloat() < (monkey ? F.clean : 0.9f) * dt) {      // da vicino: tackle pulito
+            if (!cleanTackle(q)) q.cool = monkey ? F.cool : 1.2f;
+        } else if (d > 1.2f && d < 2.0f && rnd.nextFloat() < (monkey ? F.slide : 0.3f) * dt) {   // un po' più in là: scivolata
             float dx = bx - q.x, dz = bz - q.z, dl = Math.max(0.1f, d);
             tackle(q, dx / dl, dz / dl);
             q.cool = 1.6f;
@@ -761,22 +777,24 @@ public final class Soccer {
             press = Math.min(press, d);
             if (o.state == TACKLE && d < 2.6f && !q.dodged && q.state == RUN) {
                 q.dodged = true;
-                if (q.dribCool <= 0 && rnd.nextFloat() < 0.4f) { q.state = LEAP; q.stT = 0; q.vy = 6.5f; }     // salta oltre la scivolata (poi deve riprendersi)
+                if (q.dribCool <= 0 && rnd.nextFloat() < prof(q).leap) { q.state = LEAP; q.stT = 0; q.vy = 6.5f; }     // salta oltre la scivolata (poi deve riprendersi)
             }
         }
         if (Math.abs(q.x) > HX - 2f) vx -= Math.signum(q.x) * 0.8f;
         float vl = Math.max(0.1f, (float) Math.sqrt(vx * vx + vz * vz));
-        q.dvx = vx / vl * M_BALL;
-        q.dvz = vz / vl * M_BALL;
+        float mb = M_BALL * prof(q).ball;
+        q.dvx = vx / vl * mb;
+        q.dvz = vz / vl * mb;
         q.think -= dt;
         if (q.think > 0 || q.state != RUN) return;
         q.think = 0.22f;
         q.dodged = false;
         float lane = laneClear(q.x, q.z, 0, gz, 1 - q.team);
         P gk = p[(1 - q.team) * N];
-        if (dg < 6f * SZ || (dg < 10f * SZ && rnd.nextFloat() < 0.3f) || (dg < 11.5f * SZ && lane > 0.6f && rnd.nextFloat() < 0.7f) || (dg < 15f * SZ && lane > 1.2f && rnd.nextFloat() < 0.35f)) {
+        float rg = SZ * prof(q).range;                                  // le squadre più forti tirano anche da più lontano
+        if (dg < 6f * rg || (dg < 10f * rg && rnd.nextFloat() < 0.3f) || (dg < 11.5f * rg && lane > 0.6f && rnd.nextFloat() < 0.7f) || (dg < 15f * rg && lane > 1.2f && rnd.nextFloat() < 0.35f)) {
             float aim = (gk.x > 0 ? -1 : 1) * (GW - 0.5f) + (rnd.nextFloat() - 0.5f) * 0.6f;
-            shoot(q, aim, 0.3f + rnd.nextFloat() * 0.9f, 19.5f);
+            shoot(q, aim, 0.3f + rnd.nextFloat() * 0.9f, prof(q).shotSpeed);
             return;
         }
         if (press < 2.2f && rnd.nextFloat() < 0.55f) {
@@ -808,9 +826,9 @@ public final class Soccer {
             float tg = (gz - bz) / bvz, gx = bx + bvx * tg;                 // dove passa sulla linea di porta
             if (t > 0 && t < 1.6f && Math.abs(gx) < GW + 0.6f) {
                 if (q.react < 0) {
-                    q.react = (q.team == ROBOTS ? 0.13f : 0.16f) + rnd.nextFloat() * 0.1f;
+                    q.react = (q.team == ROBOTS ? 0.13f : F.react) + rnd.nextFloat() * 0.1f;
                     q.reactX = cx;
-                    q.misread = (float) rnd.nextGaussian() * KEEPER_ERR;      // valuta la traiettoria con un po' di errore
+                    q.misread = (float) rnd.nextGaussian() * KEEPER_ERR * (q.team == ROBOTS ? 1f : F.keepErr) * (1f + goldenT / 45f);     // valuta la traiettoria con un po' di errore
                     q.diveK = 0.75f + 0.4f * rnd.nextFloat();                 // e non ogni tuffo riesce uguale
                 }
             }
@@ -824,7 +842,7 @@ public final class Soccer {
             float dx = q.reactX - q.x;
             if (t < DIVE_T && Math.abs(dx) > 0.7f) {
                 q.state = DIVE; q.stT = 0;
-                q.vx = Math.signum(dx) * Math.min(KEEPER_DIVE * q.diveK * Math.max(1f, GW / 1.8f * 0.85f), Math.abs(dx) / Math.max(0.15f, t * 0.9f));
+                q.vx = Math.signum(dx) * Math.min(KEEPER_DIVE * q.diveK * (q.team == ROBOTS ? 1f : F.dive) * Math.max(1f, GW / 1.8f * 0.85f), Math.abs(dx) / Math.max(0.15f, t * 0.9f));
                 q.vz = 0;
             }
         }
@@ -1093,7 +1111,7 @@ public final class Soccer {
         if (robots) goalsR++; else goalsM++;
         scorer = robots ? ROBOTS : MONKEYS;
         longGoal = robots && longShot;
-        msg = robots ? (longGoal ? "GOL DA CENTROCAMPO!" : "GOL!") : "GOL DEI BABBUINI";
+        msg = robots ? (longGoal ? "GOL DA CENTROCAMPO!" : "GOL!") : (Foes.ART[foe].equals("LE") ? "GOL DELLE " : "GOL DEI ") + Foes.NAMES[foe];
         msgT = 2.4f;
         phase = GOAL;
         phaseT = 0;

@@ -10,6 +10,7 @@ import android.view.View;
 import android.widget.FrameLayout;
 
 import com.valeriodipaolo.footballgame.core.Controls;
+import com.valeriodipaolo.footballgame.core3d.Foes;
 import com.valeriodipaolo.footballgame.core3d.Hud;
 import com.valeriodipaolo.footballgame.core3d.Match;
 
@@ -67,11 +68,11 @@ final class MatchView extends FrameLayout {
         if (tapped) {
             tapped = false;
             if (m.state == Match.MENU) {
-                int lv = Hud.menuHit(tapX, tapY, viewW, viewH);
-                if (lv >= 0) m.start(lv);
+                int hit = Hud.menuHit(tapX, tapY, viewW, viewH);
+                if (hit >= 0 && m.unlocked(hit / Foes.COUNT, hit % Foes.COUNT)) m.start(hit / Foes.COUNT, hit % Foes.COUNT);
             } else if (m.endReady()) {
                 int b = Hud.endHit(tapX, tapY, viewW, viewH);
-                if (b == 0) m.newMatch(); else if (b == 1) m.menu();
+                if (b == 0) { if (m.state == Match.WON && m.hasNext()) m.next(); else m.newMatch(); } else if (b == 1) m.menu();
             }
         }
         boolean b0 = latch[0].getAndSet(false) || held[0], b1 = latch[1].getAndSet(false) || held[1], b2 = latch[2].getAndSet(false) || held[2];

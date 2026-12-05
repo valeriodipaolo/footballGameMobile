@@ -6,8 +6,15 @@ Nasce dal livello 48 (calcetto) di [platformGameMobile](https://github.com/valer
 ## La partita
 
 - Calcetto 5 contro 5 in un campo chiuso da sponde e rete (la palla non esce mai), nella savana col Kilimangiaro sullo sfondo.
-- Cinque robot (la tua squadra) contro cinque cercopitechi verdi della Tanzania (i "babbuini").
-- Due campi, da scegliere nel menu iniziale:
+- Cinque robot (la tua squadra) contro cinque avversari, scelti fra cinque squadre di difficoltà crescente:
+  1. **Babbuini** (cercopitechi verdi della Tanzania): agili ma imprecisi, per cominciare.
+  2. **Tigri**: arancioni a strisce, più veloci (anche col pallone), letali in contropiede.
+  3. **Gorilla**: grossi, neri col dorso argentato e senza coda; tiri potenti e tackle duri.
+  4. **Cyborg**: pantere di metallo con le luci azzurre e la fessura rossa degli occhi; precisi e veloci.
+  5. **Draghi**: squame verdi, spine, corna, ali e occhi di fuoco; i più veloci e potenti, col portiere migliore.
+  Ogni squadra ha il suo profilo (`core3d/Foes.java`): velocità, precisione e potenza del tiro, tiri da lontano, frequenza dei
+  tackle, dribbling e bravura del portiere. Si parte dai babbuini; battendo una squadra si sblocca la successiva su quel campo.
+- Due campi, da scegliere nel menu iniziale (ognuno con le sue cinque squadre):
   1. **Calcetto nella savana**: campo 20 x 32 m, porte da 3,6 m (il livello 48 di platformGameMobile).
   2. **Campo grande**: campo 28 x 44 m, porte da 5,2 m; formazioni, camera e portieri si adattano.
 - Comandi: joystick a sinistra; a destra tre tasti, che cambiano con la fase.
@@ -19,8 +26,9 @@ Nasce dal livello 48 (calcetto) di [platformGameMobile](https://github.com/valer
 - Anche i babbuini hanno il tempo di ripresa tra un dribbling e l'altro, e usano sia il tackle pulito sia la scivolata.
 - In campo: in attacco il centrale (e un laterale) restano dietro al pallone; a palla persa chi è rimasto avanti rientra di
   corsa e il centrale si mette fra il pallone e la porta, così i contropiede non trovano la difesa vuota.
-- Durata 2:30; in parità si va al golden gol. A fine partita: RIVINCITA o CAMBIA CAMPO; il tasto indietro torna al menu.
-- Traguardi salvati per ogni campo: **gemma** (segnare tre gol) e **gettone d'oro** (gol con un tiro partito dalla propria metà campo).
+- Durata 2:30; in parità si va al golden gol (col passare del tempo i portieri si stancano). A fine partita: RIVINCITA (o, se hai
+  vinto, SFIDA la squadra successiva) e MENU; il tasto indietro torna al menu.
+- Traguardi salvati per ogni campo e ogni squadra: **gemma** (segnare tre gol) e **gettone d'oro** (gol con un tiro partito dalla propria metà campo).
 
 ## Struttura
 
@@ -28,17 +36,20 @@ Nasce dal livello 48 (calcetto) di [platformGameMobile](https://github.com/valer
 - `core3d/Match.java` — menu, scelta del campo, traguardi, salvataggio, vittoria o sconfitta; passo fisso a 120 Hz.
 - `core3d/SoccerScene.java` — camera e disegno: campo, sponde, porte, fari, acacie, giocatori animati, pallone che rotola.
 - `core3d/SoccerModels.java` — modelli: cercopiteco a pezzi, pallone, porte, reti, fari, acacia. `HeroModel.java` — il robot.
+- `core3d/Foes.java` — le cinque squadre avversarie (nomi, colori, profili di gioco); `core3d/Creatures.java` — i modelli di
+  tigre, gorilla, cyborg e drago, sullo stesso scheletro del babbuino (stessa animazione).
 - `core3d/FoeModels.java`, `MeshBuilder.java`, `Mesh.java`, `Mat4.java` — attrezzi di modellazione e matrici.
-- `core3d/Hud.java` — menu dei campi, tabellone, joystick, tre tasti, schermata finale. `core/Controls.java` — posizione dei tasti.
+- `core3d/Hud.java` — menu dei campi e delle squadre, tabellone, joystick, tre tasti, schermata finale. `core/Controls.java` — posizione dei tasti.
 - `GlRenderer.java` (OpenGL con ombre e bagliore), `MatchView.java` (tocchi), `MainActivity.java`, `AndroidPainter.java`, `AndroidSave.java`.
 - `app/src/main/res/drawable-nodpi` — texture e immagini dell'interfaccia (prese da platformGameMobile).
 - `tools/gen_icon.py` — icona dell'app; `tools/gen_buttons.py` — i tre tasti rotondi.
 
 ## Controlli al PC
 
-- `tools/preview/check.sh` — controlli automatici sulla logica (partite intere col pilota automatico nei due campi, tiri,
+- `tools/preview/check.sh` — controlli automatici sulla logica (partite intere col pilota automatico nei due campi e contro
+  tutte le squadre, difficoltà crescente, sblocchi, tiri,
   passaggi, portieri, tackle, tempo di ripresa del dribbling, disposizione in campo).
-- `tools/preview/scenes.sh` — schermate (menu e partite nei due campi, con l'interfaccia) in `build/preview`, disegnate da un renderer software.
+- `tools/preview/scenes.sh` — schermate (menu, partite nei due campi e contro le altre squadre, con l'interfaccia) in `build/preview`, disegnate da un renderer software.
 
 ## Build
 

@@ -77,5 +77,11 @@ public class Shot {
                 save(m, scene, out, "match" + lv + "_" + k, k == 1 ? new boolean[] {false, true, false} : null);
             }
         }
+        for (int f = 1; f < com.valeriodipaolo.footballgame.core3d.Foes.COUNT; f++) {     // le altre squadre, a metà della prima azione
+            m.start(f % 2, f);
+            m.soccer.autopilot = true;
+            for (int n = 0; n < 120 * 5; n++) { m.setInput(0, 0, false, false, false); m.update(1f / 120f); if (n % 12 == 0) scene.render(m.soccer, tiny, 2f); }
+            save(m, scene, out, "foe" + f, null);
+        }
     }
 }

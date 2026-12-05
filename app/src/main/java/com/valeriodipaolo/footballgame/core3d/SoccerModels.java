@@ -21,14 +21,14 @@ final class SoccerModels {
         FoeModels.loft(b, c, r, r, 0, vertical ? 0 : 1, vertical ? 1 : 0, 10, 1f, p, 2f, 7f);
     }
 
-    private static Mesh fur(MeshBuilder b) {
+    static Mesh fur(MeshBuilder b) {
         Mesh m = b.build(Img.FOE_FUR, false, true);
         m.spec = 0.08f;
         m.shine = 10f;
         return m;
     }
 
-    private static Mesh plain(MeshBuilder b, float spec, float shine) {
+    static Mesh plain(MeshBuilder b, float spec, float shine) {
         Mesh m = b.build(-1, false, true);
         m.spec = spec;
         m.shine = shine;
@@ -40,14 +40,17 @@ final class SoccerModels {
     /** Pezzi della scimmia: busto, testa (perno sul collo), braccio, avambraccio, coscia, gamba, coda a catena (5 pezzi). */
     static final class Monkey {
         Mesh torso, blue, head, face, upperArm, foreArm, thigh, shank;
+        /** Coda a catena (i gorilla non ce l'hanno: pezzi null). */
         final Mesh[] tail = new Mesh[5];
+        /** Parti luminose (occhi dei cyborg e dei draghi, luci sul corpo): sulla testa e sul busto; possono mancare. */
+        Mesh glowHead, glowBody;
         /** Perni rispetto all'origine del modello (a terra, tra le zampe), robot e scimmie guardano verso +z. */
         static final float NECK_Y = 0.70f, NECK_Z = 0.40f, SH_X = 0.095f, SH_Y = 0.5f, SH_Z = 0.21f, HIP_X = 0.1f, HIP_Y = 0.48f, HIP_Z = -0.27f;
         static final float TAIL_Y = 0.54f, TAIL_Z = -0.43f, ARM = 0.24f, THIGH = 0.24f, TAIL_SEG = 0.16f;
     }
 
     /** Pelo brizzolato: il colore di base (ventre → dorso) varia peli a peli, chiaro e scuro, con riflessi oliva. */
-    private static FoeModels.Paint grizzle(final float[] bot, final float[] top, final float amount) {
+    static FoeModels.Paint grizzle(final float[] bot, final float[] top, final float amount) {
         return new FoeModels.Paint() {
             @Override void col(float t, float a, float x, float y, float z, float[] o) {
                 FoeModels.mix(bot, top, FoeModels.sm(((float) Math.sin(a) + 0.5f) / 1.2f), o);
@@ -59,7 +62,7 @@ final class SoccerModels {
         };
     }
 
-    private static void furTube2(MeshBuilder b, float[][] c, float[] r, FoeModels.Paint p, int segs) {
+    static void furTube2(MeshBuilder b, float[][] c, float[] r, FoeModels.Paint p, int segs) {
         boolean vertical = Math.abs(c[c.length - 1][1] - c[0][1]) > Math.abs(c[c.length - 1][2] - c[0][2]);
         FoeModels.loft(b, c, r, r, 0, vertical ? 0 : 1, vertical ? 1 : 0, segs, 1f, p, 2f, 7f);
     }

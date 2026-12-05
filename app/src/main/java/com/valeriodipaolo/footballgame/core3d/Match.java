@@ -3,7 +3,7 @@ package com.valeriodipaolo.footballgame.core3d;
 import com.valeriodipaolo.footballgame.core.Save;
 
 /**
- * Una partita di calcetto con i suoi traguardi: la gemma (segnare tre gol) e il gettone d'oro (un gol con un tiro partito
+ * Una partita di calcetto contro una delle squadre di Foes, sul campo scelto, con i suoi traguardi: la gemma (segnare tre gol) e il gettone d'oro (un gol con un tiro partito
  * dalla propria metà campo), che restano salvati. Fa avanzare Soccer a passo fisso e decide vittoria o sconfitta.
  */
 public final class Match {
@@ -16,6 +16,10 @@ public final class Match {
     public static final String[] SUBTITLES = {"Campo 20 x 32 m, porte da 3,6 m", "Campo 28 x 44 m, porte da 5,2 m"};
     /** Campo della partita (0 classico, 1 grande). */
     public int level;
+    /** Squadra avversaria (Foes): si sblocca battendo la precedente sullo stesso campo. */
+    public int foe;
+    /** La vittoria di questa partita ha appena sbloccato la squadra successiva. */
+    public boolean unlockedNext;
 
     private final Save save;
     public Soccer soccer;
@@ -36,10 +40,19 @@ public final class Match {
     }
 
     /** Si parte (o si riparte) nel campo dato. */
-    public void start(int level) {
+    public void start(int level) { start(level, Foes.BABOONS); }
+
+    public void start(int level, int foe) {
         this.level = Math.max(0, Math.min(Soccer.LEVELS - 1, level));
+        this.foe = Math.max(0, Math.min(Foes.COUNT - 1, foe));
         newMatch();
     }
+
+    /** C'è una squadra dopo questa, ed è sbloccata: dalla schermata finale si può sfidarla subito. */
+    public boolean hasNext() { return foe + 1 < Foes.COUNT && unlocked(level, foe + 1); }
+
+    /** Si sfida la squadra successiva sullo stesso campo. */
+    public void next() { if (hasNext()) start(level, foe + 1); }
 
     /** Torna al menu dei campi. */
     public void menu() {
@@ -48,8 +61,9 @@ public final class Match {
     }
 
     public void newMatch() {
-        soccer = new Soccer(4711 + level * 13, level);
+        soccer = new Soccer(4711 + level * 13 + foe * 101, level, foe);
         state = PLAYING;
+        unlockedNext = false;
         stateTime = 0;
         score = gems = 0;
         coinOwned = gemOwned = false;
@@ -59,10 +73,16 @@ public final class Match {
     }
 
     /** Gettone e gemma già ottenuti in una partita precedente. */
-    public boolean coinSaved() { return coinSaved(level); }
-    public boolean gemSaved() { return gemSaved(level); }
-    public boolean coinSaved(int lv) { return save.has(IDS[lv] + "_coin"); }
-    public boolean gemSaved(int lv) { return save.has(IDS[lv] + "_gem"); }
+    public boolean coinSaved() { return coinSaved(level, foe); }
+    public boolean gemSaved() { return gemSaved(level, foe); }
+    public boolean coinSaved(int lv, int foe) { return save.has(key(lv, foe) + "_coin"); }
+    public boolean gemSaved(int lv, int foe) { return save.has(key(lv, foe) + "_gem"); }
+    /** Squadra battuta almeno una volta su quel campo. */
+    public boolean beaten(int lv, int foe) { return save.has(key(lv, foe) + "_win"); }
+    /** I babbuini sono sempre sbloccati; le altre squadre dopo aver battuto la precedente sullo stesso campo. */
+    public boolean unlocked(int lv, int foe) { return foe == 0 || beaten(lv, foe - 1); }
+
+    private static String key(int lv, int foe) { return IDS[lv] + Foes.IDS[foe]; }
 
     /** joyX: -1 sinistra .. 1 destra; joyY: -1 indietro .. 1 avanti (verso la porta avversaria); b0..b2: i tre tasti tenuti. */
     public void setInput(float joyX, float joyY, boolean b0, boolean b1, boolean b2) {
@@ -98,19 +118,24 @@ public final class Match {
         gems = Math.min(gemTotal, s.goalsR);
         if (!gemOwned && s.goalsR >= gemTotal) {
             gemOwned = true;
-            save.set(IDS[level] + "_gem");
+            save.set(key(level, foe) + "_gem");
             score += 1000;
             toast = "Gemma completa: tre gol!";
             toastTime = 2.2f;
         }
         if (s.longGoal && !coinOwned) {
             coinOwned = true;
-            save.set(IDS[level] + "_coin");
+            save.set(key(level, foe) + "_coin");
             toast = "Gettone d'oro: gol dalla tua metà campo!";
             toastTime = 2.4f;
         }
         if (s.phase == Soccer.END) {
             state = s.goalsR > s.goalsM ? WON : GAME_OVER;
+            if (state == WON) {
+                boolean before = foe + 1 < Foes.COUNT && unlocked(level, foe + 1);
+                save.set(key(level, foe) + "_win");
+                unlockedNext = !before && foe + 1 < Foes.COUNT;
+            }
             stateTime = 0;
         }
     }

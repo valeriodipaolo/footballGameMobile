@@ -17,6 +17,7 @@ public class CheckMatch {
     public static void main(String[] a) {
         for (int lv = 0; lv < Soccer.LEVELS; lv++) matches(lv);
         match();
+        foes();
         buttons();
         tackles();
         autoSwitch();
@@ -86,6 +87,46 @@ public class CheckMatch {
         w.start(1);
         Soccer a = new Soccer(1, 0), b = w.soccer;
         ok(b.level == 1 && b.HX > a.HX * 1.3f && b.HZ > a.HZ * 1.3f && b.GW > a.GW * 1.3f && b.GH > a.GH, "campo grande: campo e porte più grandi (" + 2 * b.HX + " x " + 2 * b.HZ + " m, porta " + 2 * b.GW + " m)");
+    }
+
+    /**
+     * Le cinque squadre: si sblocca la successiva solo vincendo (su quel campo), tutte le partite finiscono, e più si va
+     * avanti più è dura: col pilota automatico i robot fanno sempre meno gol di differenza.
+     */
+    static void foes() {
+        MemorySave mem = new MemorySave();
+        Match w = new Match(mem);
+        ok(w.unlocked(0, 0) && !w.unlocked(0, 1) && !w.unlocked(1, 1), "all'inizio si gioca solo contro i babbuini");
+        boolean won = false;
+        for (int k = 0; k < 6 && !won; k++) {
+            w.start(0, Foes.BABOONS);
+            w.soccer.autopilot = true;
+            for (int i = 0; i < 60 * 900 && w.state == Match.PLAYING; i++) { w.setInput(0, 0, false, false, false); w.update(1f / 60f); }
+            won = w.state == Match.WON;
+            if (!won) ok(!w.unlocked(0, 1), "persa la partita, le tigri restano bloccate");
+        }
+        ok(won && w.unlocked(0, 1) && w.unlockedNext && w.hasNext() && !w.unlocked(1, 1) && !w.unlocked(0, 2),
+                "battuti i babbuini sul calcetto: si sbloccano le tigri (solo su quel campo)");
+        w.next();
+        ok(w.foe == Foes.TIGERS && w.soccer.foe == Foes.TIGERS && w.state == Match.PLAYING, "dalla schermata finale si sfida subito la squadra successiva");
+        ok(new Match(mem).unlocked(0, 1), "lo sblocco resta salvato");
+        for (int lv = 0; lv < Soccer.LEVELS; lv++) {
+            int[] diff = new int[Foes.COUNT];
+            int ends = 0, games = 0;
+            for (int f = 0; f < Foes.COUNT; f++) {
+                for (int k = 0; k < 8; k++) {
+                    Soccer s = new Soccer(k * 37 + 1, lv, f);
+                    s.autopilot = true;
+                    for (int i = 0; i < 120 * 400 && s.phase != Soccer.END; i++) s.step(DT, 0, 0, false, false, false);
+                    diff[f] += s.goalsR - s.goalsM;
+                    games++;
+                    if (s.phase == Soccer.END) ends++;
+                }
+            }
+            ok(ends == games, name(lv) + ": le partite contro tutte le squadre finiscono (" + ends + "/" + games + ")");
+            ok(diff[0] > diff[2] && diff[2] > diff[4] && diff[0] > 0 && diff[4] < 0,
+                    name(lv) + ": difficoltà crescente, differenza reti dei robot " + java.util.Arrays.toString(diff));
+        }
     }
 
     /** I tasti dell'attacco: passaggio con un tocco, tiro tenendo premuto (la levetta sceglie il palo), il portiere passa. */

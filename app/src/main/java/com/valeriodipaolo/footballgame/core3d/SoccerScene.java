@@ -19,7 +19,9 @@ public final class SoccerScene {
     private boolean camInit;
     private final float[] ident = Mat4.identity();
 
-    private int builtFor = -1;
+    private int builtFor = -1, builtFoe = -1;
+    /** Camera fissa per le anteprime sul PC (occhio x,y,z e punto guardato x,y,z); null = la camera della partita. */
+    public float[] fixedCam;
 
     private void build(Soccer s) {
         builtFor = s.level;
@@ -44,7 +46,8 @@ public final class SoccerScene {
         flood = SoccerModels.floodlight();
         lamps = SoccerModels.floodLamps();
         mound = SoccerModels.mound(5);
-        mk = SoccerModels.monkey();
+        mk = Creatures.build(s.foe);
+        builtFoe = s.foe;
         for (int i = 0; i < Soccer.N; i++) heroes[i] = new HeroModel();
         trees = new Mesh[5];
         for (int i = 0; i < trees.length; i++) trees[i] = SoccerModels.acacia(100 + i * 17);
@@ -67,6 +70,7 @@ public final class SoccerScene {
 
     public void render(Soccer s, Gfx3D g, float aspect) {
         if (sky == null || builtFor != s.level) build(s);
+        else if (builtFoe != s.foe) { mk = Creatures.build(s.foe); builtFoe = s.foe; }
         float dt = lastT < 0 ? 1f : Math.max(0f, Math.min(0.1f, s.time - lastT));
         lastT = s.time;
 
@@ -77,7 +81,8 @@ public final class SoccerScene {
         camX += (tx - camX) * k;
         camZ += (tz - camZ) * k;
         float ck = 1f + 0.55f * (Math.max(s.SX, s.SZ) - 1f);           // nel campo grande la camera sta più alta e più indietro
-        Mat4.lookAt(view, camX, 7.4f * ck, camZ - 8.4f * ck, camX * 0.92f, 0f, camZ + 2.4f);
+        if (fixedCam != null) Mat4.lookAt(view, fixedCam[0], fixedCam[1], fixedCam[2], fixedCam[3], fixedCam[4], fixedCam[5]);
+        else Mat4.lookAt(view, camX, 7.4f * ck, camZ - 8.4f * ck, camX * 0.92f, 0f, camZ + 2.4f);
         Mat4.perspective(proj, 48f, aspect, 0.3f, 600f);
         g.begin(view, proj, 0.95f, 0.86f, 0.7f, 70f, 280f, 0.75f);
         g.grade(1.06f, 0.99f, 0.88f);
@@ -319,7 +324,8 @@ public final class SoccerScene {
         Mat4.setIdentity(m);
         Mat4.translate(m, q.x, lift, q.z);
         Mat4.rotateY(m, q.yaw);
-        Mat4.scale(m, MS, MS, MS);
+        float ms = MS * Foes.PROFILES[s.foe].size;
+        Mat4.scale(m, ms, ms, ms);
         System.arraycopy(m, 0, mb, 0, 16);
         Mat4.translate(mb, 0, bob, 0);
         float py = hipPivot ? SoccerModels.Monkey.HIP_Y : 0.55f, pz = hipPivot ? SoccerModels.Monkey.HIP_Z : 0f;
@@ -328,7 +334,8 @@ public final class SoccerScene {
         Mat4.rotateX(mb, pitch);
         Mat4.translate(mb, 0, -py, -pz);
         g.draw(k.torso, mb, 1, 1, 1, 1, 0);
-        g.draw(k.blue, mb, 1, 1, 1, 1, 0.12f);
+        if (k.blue != null) g.draw(k.blue, mb, 1, 1, 1, 1, 0.12f);
+        if (k.glowBody != null) g.draw(k.glowBody, mb, 1, 1, 1, 1, 1f);
         // testa: guarda il pallone, e resta dritta anche quando il corpo si alza
         float look = Soccer.wrap((float) Math.atan2(s.bx - q.x, s.bz - q.z) - q.yaw);
         look = Math.max(-1.0f, Math.min(1.0f, look));
@@ -338,7 +345,8 @@ public final class SoccerScene {
         Mat4.rotateY(ml, look);
         Mat4.rotateZ(ml, -roll * 0.5f);
         g.draw(k.head, ml, 1, 1, 1, 1, 0);
-        g.draw(k.face, ml, 1, 1, 1, 1, 0);
+        if (k.face != null) g.draw(k.face, ml, 1, 1, 1, 1, 0);
+        if (k.glowHead != null) g.draw(k.glowHead, ml, 1, 1, 1, 1, 1f);
         for (int sd = -1; sd <= 1; sd += 2) {
             int i = sd < 0 ? 0 : 1;
             limb(g, k.upperArm, k.foreArm, sd * SoccerModels.Monkey.SH_X, SoccerModels.Monkey.SH_Y, SoccerModels.Monkey.SH_Z, fA[i], fB[i], sd * fS[i], SoccerModels.Monkey.ARM);
@@ -351,7 +359,7 @@ public final class SoccerScene {
             float wave = tailWave * (float) Math.sin(t * 3.1f - i * 0.9f);
             Mat4.rotateX(ml, (i == 0 ? tailBase : tailCurl) + wave * 0.6f);
             Mat4.rotateY(ml, wave);
-            g.draw(k.tail[i], ml, 1, 1, 1, 1, 0);
+            if (k.tail[i] != null) g.draw(k.tail[i], ml, 1, 1, 1, 1, 0);
             Mat4.translate(ml, 0, 0, -SoccerModels.Monkey.TAIL_SEG);
         }
     }
