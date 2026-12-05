@@ -37,6 +37,9 @@ Nasce dal livello 48 (calcetto) di [platformGameMobile](https://github.com/valer
 - `core3d/SoccerScene.java` — camera e disegno: campo, sponde, porte, fari, acacie, giocatori animati, pallone che rotola.
   Portieri: attesa sulle punte, tuffo disteso all'altezza del pallone (braccia sopra la testa se è alto, schiaffo nella
   respinta), atterraggio sul fianco e rialzata; presa con le braccia che stringono il pallone al petto; rinvio.
+  Tigri, cyborg e draghi restano sempre a quattro zampe: in porta aspettano acquattati, parano con un balzo felino
+  verso il pallone e atterrano sulle zampe, bloccano il pallone sdraiati fra le zampe davanti, rinviano con una zampata;
+  festeggiano con inchini di gioco e balzi. Babbuini e gorilla, primati, si alzano sulle zampe dietro.
   Il robot ha pose complete di braccia e gambe (calcio, tuffo, presa).
 - `core3d/SoccerModels.java` — modelli: cercopiteco a pezzi, pallone, porte, reti, fari, acacia. `HeroModel.java` — il robot.
 - `core3d/Foes.java` — le cinque squadre avversarie (nomi, colori, profili di gioco); `core3d/Creatures.java` — i modelli di

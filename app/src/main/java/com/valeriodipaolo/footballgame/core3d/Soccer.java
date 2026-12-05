@@ -1013,7 +1013,13 @@ public final class Soccer {
     private void attachBall() {
         if (owner < 0) return;
         P c = p[owner];
-        if (c.state == HOLD) { bx = c.x + (float) Math.sin(c.yaw) * 0.3f; bz = c.z + (float) Math.cos(c.yaw) * 0.3f; by = 0.75f; bvx = bvy = bvz = 0; return; }
+        if (c.state == HOLD) {
+            // in mano al portiere; i quadrupedi lo tengono a terra fra le zampe davanti, sdraiati sulla pancia
+            boolean quad = c.team == MONKEYS && Foes.QUAD[foe];
+            float f = quad ? 0.9f * F.size : 0.3f;
+            bx = c.x + (float) Math.sin(c.yaw) * f; bz = c.z + (float) Math.cos(c.yaw) * f; by = quad ? BR : 0.75f;
+            bvx = bvy = bvz = 0; return;
+        }
         float sp = c.speed();
         float lead = 0.52f + 0.2f * Math.min(1f, sp / 6f) * (0.5f + 0.5f * (float) Math.sin(c.runPhase * 1.4f));
         bx = c.x + (float) Math.sin(c.yaw) * lead;
