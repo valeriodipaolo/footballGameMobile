@@ -23,7 +23,7 @@ final class Creatures {
             case Foes.GORILLAS: return gorilla();
             case Foes.CYBORGS: return cyborg();
             case Foes.DRAGONS: return dragon();
-            default: return SoccerModels.monkey();
+            default: return baboon();
         }
     }
 
@@ -68,7 +68,7 @@ final class Creatures {
         return fur ? SoccerModels.fur(b) : SoccerModels.plain(b, spec, shine);
     }
 
-    static final int PAW_CAT = 0, PAW_FIST = 1, PAW_METAL = 2, PAW_CLAW = 3, PAW_FOOT = 4;
+    static final int PAW_CAT = 0, PAW_FIST = 1, PAW_METAL = 2, PAW_CLAW = 3, PAW_FOOT = 4, PAW_HAND = 5;
 
     /** Zampa in fondo all'arto, rivolta in avanti (+z), con la pianta a y (k = grandezza). */
     private static void paw(MeshBuilder b, float y, float z, float[] col, float k, int kind) {
@@ -81,6 +81,16 @@ final class Creatures {
                     FoeModels.ballZ(b, fx, y + 0.012f * k, z + 0.05f * k, 0.014f * k, 0.014f * k, 0.022f * k, 10, 6, p, 0, 0);
                 }
                 FoeModels.ballZ(b, 0.045f * k, y + 0.025f * k, z + 0.03f * k, 0.012f * k, 0.012f * k, 0.02f * k, 8, 5, p, 0, 0);   // pollice
+                break;
+            }
+            case PAW_HAND: {                                                 // mano del babbuino: palmo sollevato, dita distese a terra, pollice corto
+                FoeModels.ballZ(b, 0, y + 0.028f * k, z + 0.005f, 0.036f * k, 0.026f * k, 0.042f * k, 14, 8, p, 0, 0);
+                for (int f = 0; f < 4; f++) {
+                    float fx = (f - 1.5f) * 0.017f * k, len = (f == 1 || f == 2 ? 0.05f : 0.042f) * k;
+                    FoeModels.tube(b, new float[][] {{fx, y + 0.014f * k, z + 0.03f * k}, {fx, y + 0.008f, z + 0.03f * k + len * 0.6f}, {fx, y + 0.006f, z + 0.03f * k + len}},
+                            new float[] {0.0085f * k, 0.0075f * k, 0.0055f * k}, 7, p);
+                }
+                FoeModels.ballZ(b, 0.034f * k, y + 0.016f * k, z + 0.03f * k, 0.008f * k, 0.008f * k, 0.016f * k, 8, 5, p, 0, 0);   // pollice
                 break;
             }
             case PAW_FOOT: {                                                 // piede del gorilla: pianta larga con l'alluce aperto
@@ -172,6 +182,110 @@ final class Creatures {
 
     private static Mesh eyesMesh(MeshBuilder b) {
         return SoccerModels.plain(b, 1.1f, 90f);
+    }
+
+    // ------------------------------------------------------------------ babbuino
+
+    private static final float[] B_OLIVE = rgb(118, 108, 70), B_DARK = rgb(78, 70, 46), B_BELLY = rgb(150, 140, 104), B_GOLD = rgb(168, 150, 96),
+            B_SKIN = rgb(66, 60, 60), B_NOSE = rgb(36, 32, 33), B_PAD = rgb(150, 112, 112), B_HAND = rgb(44, 40, 38);
+
+    /**
+     * Pelo del babbuino oliva: ogni pelo ha bande gialle e nere (agouti), quindi il mantello è brizzolato, più scuro sul dorso
+     * e più chiaro e giallastro sotto. tips = quanto sono dorate le punte (la criniera).
+     */
+    private static FoeModels.Paint olive(final float tips) {
+        return new FoeModels.Paint() {
+            @Override void col(float t, float a, float x, float y, float z, float[] o) {
+                float up = (float) Math.sin(a);
+                FoeModels.mix(B_BELLY, B_OLIVE, FoeModels.sm((up + 0.6f) / 1.0f), o);
+                FoeModels.mix(o, B_DARK, FoeModels.sm((up - 0.4f) / 0.6f) * 0.55f, o);
+                float h = hash(x, y, z), g = hash(z, x, y);
+                if (g > 0.7f) FoeModels.mix(o, B_GOLD, 0.35f + tips * 0.4f, o);           // punte gialle
+                else if (g < 0.18f) FoeModels.mix(o, B_DARK, 0.6f, o);                    // bande nere
+                float k = 1f + (h - 0.5f) * 0.22f;
+                o[0] *= k; o[1] *= k; o[2] *= k;
+            }
+        };
+    }
+
+    private static SoccerModels.Monkey baboon() {
+        SoccerModels.Monkey m = new SoccerModels.Monkey();
+        // scheletro: spalle più alte delle anche (schiena che scende verso la groppa), braccia e gambe lunghe uguali,
+        // testa bassa davanti alle spalle; coda che sale ad arco dalla base e poi ricade ("coda spezzata")
+        m.SH_X = 0.1f; m.SH_Y = 0.52f; m.SH_Z = 0.25f; m.HIP_X = 0.095f; m.HIP_Y = 0.48f; m.HIP_Z = -0.3f;
+        m.ARM = 0.26f; m.THIGH = 0.25f; m.NECK_Y = 0.67f; m.NECK_Z = 0.42f; m.TAIL_Y = 0.52f; m.TAIL_Z = -0.42f; m.TAIL_SEG = 0.12f;
+        m.tailLift = 1.15f; m.tailBend = -0.42f;
+        MeshBuilder b = new MeshBuilder();
+        int mk = b.mark();
+        FoeModels.Paint coat = olive(0.2f), side = olive(0.1f), mane = olive(0.8f);
+        body(b, new float[][] {{-0.47f, 0.5f, 0.04f, 0.04f}, {-0.43f, 0.52f, 0.11f, 0.12f}, {-0.34f, 0.545f, 0.13f, 0.14f}, {-0.22f, 0.55f, 0.122f, 0.13f},
+                {-0.1f, 0.56f, 0.118f, 0.13f}, {0.02f, 0.58f, 0.13f, 0.15f}, {0.13f, 0.61f, 0.145f, 0.17f}, {0.23f, 0.635f, 0.15f, 0.175f},
+                {0.31f, 0.65f, 0.13f, 0.15f}, {0.37f, 0.66f, 0.095f, 0.11f}}, 0.82f, coat, 44);
+        FoeModels.ballZ(b, 0, 0.55f, 0.2f, 0.12f, 0.13f, 0.14f, 20, 12, olive(0.05f), 2f, 2f);                             // petto
+        for (int sd = -1; sd <= 1; sd += 2) {
+            FoeModels.ballZ(b, sd * 0.09f, 0.6f, 0.24f, 0.07f, 0.11f, 0.1f, 16, 9, side, 2f, 2f);                          // spalle
+            FoeModels.ballZ(b, sd * 0.09f, 0.52f, -0.31f, 0.08f, 0.13f, 0.13f, 16, 9, side, 2f, 2f);                       // cosce
+        }
+        furTube2Neck(b, coat);
+        b.rough(mk, 0.007f, 22f, 47, false);
+        // criniera: tante ciocche folte dalla nuca e dalle spalle, pettinate all'indietro e in giù, aderenti al corpo come una
+        // mantellina, con le punte dorate
+        java.util.Random r = new java.util.Random(5);
+        for (int i = 0; i < 72; i++) {
+            float u = r.nextFloat(), ang = (r.nextFloat() - 0.5f) * 2.9f;
+            float z0 = 0.43f - u * 0.26f, y0 = 0.6f + 0.075f * (float) Math.cos(ang) - u * 0.02f;
+            float x0 = 0.115f * (float) Math.sin(ang), len = 0.09f + r.nextFloat() * 0.07f;
+            float x1 = x0 * 1.18f, y1 = y0 - len * (0.3f + 0.55f * Math.abs((float) Math.sin(ang))), z1 = z0 - len * 0.85f;
+            FoeModels.tube(b, new float[][] {{x0, y0, z0}, {(x0 * 2 + x1) / 3, (y0 * 2 + y1) / 3 + 0.01f, (z0 * 2 + z1) / 3}, {x1, y1, z1}},
+                    new float[] {0.046f, 0.032f, 0.008f}, 8, mane);
+        }
+        m.torso = SoccerModels.fur(b);
+        b = new MeshBuilder();                                                       // callosità sotto la coda
+        for (int sd = -1; sd <= 1; sd += 2) FoeModels.ballZ(b, sd * 0.038f, 0.45f, -0.445f, 0.036f, 0.045f, 0.022f, 14, 8, flat(B_PAD), 0, 0);
+        m.blue = SoccerModels.plain(b, 0.3f, 20f);
+
+        // testa: cranio piccolo, muso lungo e robusto da cane con le narici in punta, arcata pesante, occhi vicini e infossati
+        b = new MeshBuilder();
+        mk = b.mark();
+        FoeModels.ballZ(b, 0, 0.045f, -0.03f, 0.085f, 0.08f, 0.085f, 22, 13, olive(0.3f), 2f, 2f);
+        for (int sd = -1; sd <= 1; sd += 2) {
+            FoeModels.ballZ(b, sd * 0.055f, 0.0f, 0.015f, 0.05f, 0.056f, 0.055f, 14, 8, olive(0.4f), 1f, 1f);               // guance
+            for (int t = 0; t < 3; t++)                                                                                       // basette all'indietro
+                FoeModels.ballZ(b, sd * (0.07f + t * 0.008f), -0.015f + t * 0.02f, -0.01f - t * 0.03f, 0.026f, 0.036f, 0.045f, 10, 6, mane, 1f, 1f);
+        }
+        b.rough(mk, 0.004f, 30f, 11, false);
+        m.head = SoccerModels.fur(b);
+        b = new MeshBuilder();
+        FoeModels.Paint sk = flat(B_SKIN);
+        FoeModels.ballZ(b, 0, 0.02f, 0.05f, 0.058f, 0.058f, 0.034f, 18, 10, sk, 0, 0);                                    // faccia
+        FoeModels.ballZ(b, 0, 0.058f, 0.072f, 0.052f, 0.016f, 0.026f, 18, 8, sk, 0, 0);                                     // arcata
+        FoeModels.loft(b, new float[][] {{0, -0.022f, 0.06f}, {0, -0.026f, 0.1f}, {0, -0.034f, 0.14f}, {0, -0.042f, 0.175f}, {0, -0.05f, 0.2f}},
+                new float[] {0.05f, 0.045f, 0.039f, 0.034f, 0.03f}, new float[] {0.044f, 0.04f, 0.036f, 0.031f, 0.026f}, 0, 1, 0, 18, 0.85f, sk, 0, 0);   // muso
+        FoeModels.loft(b, new float[][] {{0, 0.03f, 0.075f}, {0, 0.012f, 0.1f}, {0, -0.005f, 0.13f}}, new float[] {0.02f, 0.022f, 0.022f},
+                new float[] {0.012f, 0.014f, 0.012f}, 0, 1, 0, 12, 1f, sk, 0, 0);                                                // canna del naso
+        FoeModels.ballZ(b, 0, -0.046f, 0.202f, 0.031f, 0.025f, 0.014f, 14, 8, flat(B_NOSE), 0, 0);                       // punta del naso
+        for (int sd = -1; sd <= 1; sd += 2) {
+            FoeModels.ball(b, sd * 0.012f, -0.044f, 0.215f, 0.008f, 0.009f, 0.004f, rgb(10, 8, 8));                          // narici
+            FoeModels.ballZ(b, sd * 0.03f, -0.018f, 0.12f, 0.016f, 0.028f, 0.05f, 10, 6, sk, 0, 0);                           // creste ai lati del muso
+            FoeModels.ballZ(b, sd * 0.078f, 0.06f, -0.03f, 0.01f, 0.02f, 0.017f, 10, 6, sk, 0, 0);                             // orecchie
+        }
+        FoeModels.loft(b, new float[][] {{0, -0.06f, 0.06f}, {0, -0.068f, 0.11f}, {0, -0.07f, 0.15f}, {0, -0.068f, 0.188f}},
+                new float[] {0.042f, 0.035f, 0.028f, 0.02f}, new float[] {0.02f, 0.018f, 0.015f, 0.011f}, 0, 1, 0, 14, 1f, sk, 0, 0);   // mandibola
+        FoeModels.loft(b, new float[][] {{0, -0.058f, 0.1f}, {0, -0.062f, 0.15f}, {0, -0.063f, 0.19f}}, new float[] {0.038f, 0.031f, 0.022f},
+                new float[] {0.003f, 0.003f, 0.002f}, 0, 1, 0, 10, 1f, flat(rgb(26, 18, 18)), 0, 0);                            // bocca
+        m.face = SoccerModels.plain(b, 0.12f, 16f);
+        b = new MeshBuilder();
+        for (int sd = -1; sd <= 1; sd += 2) eye(b, sd * 0.025f, 0.038f, 0.083f, 0.0125f, rgb(150, 96, 40), false, 0f);
+        m.eyes = eyesMesh(b);
+
+        arms(m, side, side, B_HAND, new float[] {0.07f, 0.066f, 0.056f, 0.047f, 0.042f}, new float[] {0.045f, 0.042f, 0.036f, 0.03f}, 0.26f, 1.1f, true, PAW_HAND);
+        legs(m, coat, side, B_HAND, new float[] {0.095f, 0.088f, 0.07f, 0.054f, 0.044f}, new float[] {0.042f, 0.037f, 0.032f, 0.029f}, 0.262f, 1.0f, true, PAW_FOOT);
+        tail(m, i -> i < 4 ? olive(0.1f) : olive(0.5f), 0.036f, 0.0048f, true, 0.1f);
+        return m;
+    }
+
+    private static void furTube2Neck(MeshBuilder b, FoeModels.Paint p) {
+        SoccerModels.furTube2(b, new float[][] {{0, 0.6f, 0.32f}, {0, 0.64f, 0.38f}, {0, 0.68f, 0.43f}}, new float[] {0.09f, 0.075f, 0.065f}, p, 16);
     }
 
     // ------------------------------------------------------------------ tigre
