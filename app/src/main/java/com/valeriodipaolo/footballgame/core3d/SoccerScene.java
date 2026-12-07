@@ -460,10 +460,9 @@ public final class SoccerScene {
         pitch = roll = bob = 0; lift = q.y; hipPivot = false;
         pose(0, 0, 0.05f, -0.38f, 0.72f, 0.04f);
         headP = 0.05f; tailBase = -0.35f; tailCurl = 0.18f; tailWave = 0.08f;
-        // il portiere sta ritto sulle zampe dietro, accucciato, braccia aperte: pronto al tuffo
+        // in porta stanno tutti a quattro zampe, anche i primati: acquattati, pronti al balzo
         boolean quad = Foes.QUAD[s.foe];
         boolean keepStates = q.keeper && (q.state == Soccer.RUN || q.state == Soccer.DIVE || q.state == Soccer.HOLD || q.state == Soccer.KICK || q.state == Soccer.DOWN);
-        boolean upright = !quad && q.keeper && (q.state == Soccer.RUN || q.state == Soccer.DIVE || q.state == Soccer.HOLD || q.state == Soccer.KICK || q.state == Soccer.DOWN);
         int pi = q.team * Soccer.N + q.idx;
         float ms = MS * Foes.PROFILES[s.foe].size;
         boolean blended = false;
@@ -474,67 +473,9 @@ public final class SoccerScene {
             creatureSad(k, q, t, quad);
             blendPose(pi, 4.5f);                                       // si siede o si sdraia piano piano
             blended = true;
-        } else if (quad && keepStates) {
+        } else if (keepStates) {
             lift += quadKeeper(s, q, k, pi, t);
             blended = true;
-        } else if (upright) {
-            pitch = -1.25f; hipPivot = true; lift -= 0.13f;
-            float lat = Math.abs(q.vx * (float) Math.cos(q.yaw) - q.vz * (float) Math.sin(q.yaw));
-            float shuffle = (float) Math.sin(q.runPhase * 3.2f) * Math.min(1f, lat / 3f);
-            boolean shot = q.react >= 0f && q.state == Soccer.RUN;              // il tiro è partito: si abbassa, braccia larghe e avanti
-            pose(0.55f, -0.35f, 0.55f, 0.6f, 1.55f, 0.28f);                            // ginocchia piegate e larghe
-            hS[0] = 0.28f + shuffle * 0.25f; hS[1] = 0.28f - shuffle * 0.25f;          // passetti laterali
-            hA[0] += shuffle * 0.15f; hA[1] -= shuffle * 0.15f;
-            fA[0] = fA[1] = (shot ? 0.15f : 0.55f) + 0.06f * (float) Math.sin(t * 3f);   // braccia tese, in attesa
-            if (shot) { fS[0] = fS[1] = 0.6f; hA[0] += 0.2f; hA[1] += 0.2f; hB[0] += 0.25f; hB[1] += 0.25f; }
-            bob = shot ? -0.05f : 0.012f * (float) Math.sin(t * 4f) + 0.02f * Math.abs((float) Math.sin(t * 6.5f)) * (lat < 0.5f ? 1f : 0f);
-            tailBase = 0.2f; tailCurl = 0.3f; tailWave = 0.06f;                    // la coda all'indietro, ad arco (non tra le gambe)
-            headP = 0.15f;
-            float tRoll = 0f, tLift = 0f, rate = 10f;
-            float sinceCatch = s.time - q.catchAt, sinceParry = s.time - q.parryAt;
-            switch (q.state) {
-                case Soccer.DIVE: {
-                    // tuffo vero: spinta con le zampe dietro, volo disteso all'altezza del pallone con le braccia tese verso di lui
-                    // (sopra la testa se è alto), la zampa dal lato del tuffo distesa e l'altra raccolta; atterraggio sul fianco
-                    float hi = high(s, q), side = sideOfDive(q);
-                    float arms = -(2.3f + 0.6f * hi);
-                    float slap = sinceParry < 0.3f ? (float) Math.sin(clamp01(sinceParry / 0.3f) * Math.PI) * 0.8f : 0f;
-                    float push = smooth01(q.stT / 0.12f);
-                    pose(arms + slap, 0.08f, 0.22f, lerp(0.6f, -0.15f, push), lerp(1.5f, 0.35f, push), 0.3f);
-                    int lead = side > 0 ? 1 : 0;
-                    hA[1 - lead] = 0.5f; hB[1 - lead] = 1.3f;                                 // la gamba di dietro si raccoglie
-                    if (q.stT > 0.42f) { fA[0] = fA[1] = arms * 0.8f; }
-                    tailBase = -1.1f; tailCurl = 0.05f; tailWave = 0.02f; headP = 0.35f;
-                    tRoll = -side * diveRoll(s, q);
-                    tLift = diveLift(s, q, k.HIP_Y * ms, 0.2f) + 0.13f;
-                    vRoll[pi] = tRoll; vLift[pi] = tLift; rate = -1f;
-                    break;
-                }
-                case Soccer.DOWN: {                                       // si rialza dal tuffo: spinge con le braccia, ginocchia sotto
-                    float u = smooth01(q.stT / Math.max(0.2f, q.downT));
-                    pose(lerp(-0.6f, 0.4f, u), -0.9f, 0.4f, lerp(0.9f, 0.55f, u), lerp(1.8f, 1.55f, u), 0.25f);
-                    rate = 4.5f;
-                    break;
-                }
-                case Soccer.HOLD: {                                       // presa: le braccia arrivano tese e stringono il pallone al petto
-                    float u = smooth01(sinceCatch / 0.3f);
-                    pose(lerp(-2.4f, 0.2f, u), lerp(0.1f, -1.05f, u), lerp(0.25f, -0.12f, u), 0.35f, 1.3f, 0.18f);
-                    headP = 0.35f;
-                    rate = 5f;                                            // se ha preso in tuffo, si rialza col pallone
-                    break;
-                }
-                case Soccer.KICK: {                                       // rinvio: il braccio destro parte da dietro la testa
-                    float u = Math.min(1f, q.stT / 0.25f);
-                    fA[1] = -2.1f + 2.5f * u; fB[1] = -0.2f;
-                    fA[0] = 0.5f; fS[0] = 0.4f;
-                    pitch = -1.25f + 0.25f * (float) Math.sin(u * Math.PI);
-                    break;
-                }
-                default: break;
-            }
-            if (rate > 0) follow(pi, tRoll, tLift, rate, frameDt);
-            roll = vRoll[pi];
-            lift += vLift[pi];
         } else switch (q.state) {
             case Soccer.LEAP:
                 pose(-0.9f, 1.4f, 0.1f, -1.0f, 1.7f, 0.1f); pitch = -0.25f; tailBase = 0.4f; tailCurl = -0.05f;
@@ -568,9 +509,9 @@ public final class SoccerScene {
             }
         }
         if (!blended) qStore(qCur[pi]);                                 // ultima posa mostrata: da qui partono i passaggi morbidi
-        float yaw = keeperYaw(q, pi, frameDt, quad);
+        float yaw = keeperYaw(q, pi, frameDt, true);
         float turn = turnRate(pi, yaw);
-        boolean lean = q.state == Soccer.RUN && !party && !(q.keeper && (quad || upright));
+        boolean lean = q.state == Soccer.RUN && !party && !q.keeper;
         roll += lean ? leanFollow(pi, -0.022f * turn * Math.min(sp, 7f)) : leanFollow(pi, 0f);
         tailSpring(pi, turn);
         Mat4.setIdentity(m);
@@ -757,7 +698,7 @@ public final class SoccerScene {
     }
 
     /**
-     * Portiere a quattro zampe (tigre, pantera cyborg, drago): acquattato come un gatto che aspetta la preda, coda che frusta;
+     * Portiere a quattro zampe (tutti gli avversari, anche babbuini e gorilla): acquattato come chi aspetta la preda, coda che frusta;
      * para con un balzo felino verso il pallone (zampe davanti tese, quelle dietro distese), atterra sulle quattro zampe;
      * la presa è sdraiato sulla pancia col pallone fra le zampe davanti; il rinvio è una zampata. Ritorna il sollevamento (m).
      */

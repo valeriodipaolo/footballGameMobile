@@ -39,7 +39,7 @@ Nasce dal livello 48 (calcetto) di [platformGameMobile](https://github.com/valer
   respinta), atterraggio sul fianco e rialzata; presa con le braccia che stringono il pallone al petto; rinvio.
   Tigri, cyborg e draghi restano sempre a quattro zampe: in porta aspettano acquattati, parano con un balzo felino
   verso il pallone e atterrano sulle zampe, bloccano il pallone sdraiati fra le zampe davanti, rinviano con una zampata;
-  festeggiano con inchini di gioco e balzi. I portieri babbuino e gorilla, primati, stanno ritti sulle zampe dietro.
+  festeggiano con inchini di gioco e balzi. In porta stanno tutti a quattro zampe, anche babbuini e gorilla: acquattati, balzano sul tiro e bloccano il pallone tra le zampe anteriori.
   Andature dei quadrupedi secondo la velocità: passo (una zampa alla volta), trotto (in diagonale) e galoppo (con la
   sospensione e la schiena che si flette), con i passi calcolati sulla lunghezza delle zampe perché i piedi non scivolino;
   in curva il corpo si inclina e la coda resta indietro come una molla. Tiro e passaggio dei quadrupedi: zampata.

@@ -1014,8 +1014,9 @@ public final class Soccer {
         if (owner < 0) return;
         P c = p[owner];
         if (c.state == HOLD) {
-            // in mano al portiere; i quadrupedi lo tengono a terra fra le zampe davanti, sdraiati sulla pancia
-            boolean quad = c.team == MONKEYS && Foes.QUAD[foe];
+            // in mano al portiere robot; i portieri avversari, tutti a quattro zampe, lo tengono a terra fra le zampe davanti,
+            // sdraiati sulla pancia
+            boolean quad = c.team == MONKEYS;
             float f = quad ? 0.9f * F.size : 0.3f;
             bx = c.x + (float) Math.sin(c.yaw) * f; bz = c.z + (float) Math.cos(c.yaw) * f; by = quad ? BR : 0.75f;
             bvx = bvy = bvz = 0; return;

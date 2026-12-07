@@ -371,7 +371,7 @@ public class CheckMatch {
     static void shape() {
         for (int lv = 0; lv < Soccer.LEVELS; lv++) {
             int frames = 0, covered = 0, lost = 0, goalSide = 0;
-            for (int k = 0; k < 3; k++) {
+            for (int k = 0; k < 15; k++) {                                 // 15 partite: con 3 la statistica ballava di qualche punto
                 Soccer s = new Soccer(k * 17 + 8, lv);
                 s.autopilot = true;
                 int prevOwner = -1;

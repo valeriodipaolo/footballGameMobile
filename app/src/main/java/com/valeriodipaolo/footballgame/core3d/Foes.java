@@ -16,8 +16,9 @@ public final class Foes {
     /** Articolo del plurale ("i babbuini", "le tigri"). */
     public static final String[] ART = {"I", "LE", "I", "I", "I"};
     /**
-     * Quadrupedi veri (tigri, cyborg a forma di pantera, draghi): non si alzano mai sulle zampe dietro, né in porta né quando
-     * festeggiano. Babbuini e gorilla, primati, possono stare ritti per un poco.
+     * Quadrupedi veri (tigri, cyborg a forma di pantera, draghi): non si alzano mai sulle zampe dietro e tirano con una
+     * zampata. Babbuini e gorilla, primati, calciano con la zampa dietro alzandosi un poco, e il gorilla festeggia ritto
+     * battendosi il petto. In porta invece stanno tutti a quattro zampe.
      */
     public static final boolean[] QUAD = {false, true, false, true, true};
     /** Una riga di descrizione per il menu. */
