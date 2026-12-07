@@ -114,34 +114,57 @@ public final class Hud {
 
     // ------------------------------------------------------------------ menu: campi e avversari
 
-    /** Riquadro dell'avversario foe sul campo lv nel menu: x, y, larghezza, altezza. */
-    private static float[] card(int lv, int foe, float sw, float sh) {
-        float s = sh / 12f, cw = Math.min(0.45f * sw, 10f * s), ch = 1.38f * s, gap = 0.5f * s;
-        float x0 = sw / 2 - cw - gap / 2;
-        return new float[] {x0 + lv * (cw + gap), 3.15f * s + foe * (ch + 0.12f * s), cw, ch};
+    /** Scheda del campo nella posizione pos (Match.ORDER) in cima al menu: x, y, larghezza, altezza. */
+    private static float[] tab(int pos, float sw, float sh) {
+        float s = sh / 12f, n = Match.ORDER.length, gap = 0.25f * s;
+        float tw = Math.min(0.94f * sw, 24f * s), w = (tw - (n - 1) * gap) / n;
+        return new float[] {sw / 2 - tw / 2 + pos * (w + gap), 1.85f * s, w, 1.2f * s};
     }
 
-    /** Partita scelta toccando il menu: campo * Foes.COUNT + avversario (-1 se il tocco cade fuori dai riquadri). */
-    public static int menuHit(float x, float y, float sw, float sh) {
-        for (int lv = 0; lv < Soccer.LEVELS; lv++) {
-            for (int f = 0; f < Foes.COUNT; f++) {
-                float[] c = card(lv, f, sw, sh);
-                if (x >= c[0] && x <= c[0] + c[2] && y >= c[1] && y <= c[1] + c[3]) return lv * Foes.COUNT + f;
-            }
+    /** Riquadro dell'avversario foe (del campo scelto) nel menu: x, y, larghezza, altezza. */
+    private static float[] card(int foe, float sw, float sh) {
+        float s = sh / 12f, cw = Math.min(0.66f * sw, 13f * s), ch = 1.38f * s;
+        return new float[] {sw / 2 - cw / 2, 3.62f * s + foe * (ch + 0.12f * s), cw, ch};
+    }
+
+    /** Colore di ogni campo nelle schede. */
+    private static final int[] FIELD_COLORS = {0xFF81D4FA, 0xFFFFCC80, 0xFFA5D6A7, 0xFFCE93D8};
+
+    /**
+     * Tocco sul menu con il campo lv scelto: campo * Foes.COUNT + avversario se cade su un riquadro, -2 - campo se cade sulla
+     * scheda di un campo, -1 altrove.
+     */
+    public static int menuHit(float x, float y, float sw, float sh, int lv) {
+        for (int pos = 0; pos < Match.ORDER.length; pos++) {
+            float[] t = tab(pos, sw, sh);
+            if (x >= t[0] && x <= t[0] + t[2] && y >= t[1] && y <= t[1] + t[3]) return -2 - Match.ORDER[pos];
+        }
+        for (int f = 0; f < Foes.COUNT; f++) {
+            float[] c = card(f, sw, sh);
+            if (x >= c[0] && x <= c[0] + c[2] && y >= c[1] && y <= c[1] + c[3]) return lv * Foes.COUNT + f;
         }
         return -1;
     }
 
     private static void menu(Match w, Painter p, float sw, float sh, float s) {
         p.rect(0, 0, sw, sh, 0x90000000);
-        p.text("CALCETTO SAVANA", sw / 2, 1.25f * s, 0.85f * s, Painter.ALIGN_CENTER, 0xFFFFE082);
-        p.text("Robot contro le belve: batti una squadra per sbloccare la successiva", sw / 2, 1.95f * s, 0.38f * s, Painter.ALIGN_CENTER, WHITE);
-        for (int lv = 0; lv < Soccer.LEVELS; lv++) {
-            float[] c0 = card(lv, 0, sw, sh);
-            p.text(Match.TITLES[lv], c0[0] + c0[2] / 2, 2.6f * s, 0.42f * s, Painter.ALIGN_CENTER, lv == 0 ? 0xFF81D4FA : 0xFFFFCC80);
-            p.text(Match.SUBTITLES[lv], c0[0] + c0[2] / 2, 3.0f * s, 0.27f * s, Painter.ALIGN_CENTER, 0xFFB0BEC5);
+        p.text("CALCETTO SAVANA", sw / 2, 0.95f * s, 0.7f * s, Painter.ALIGN_CENTER, 0xFFFFE082);
+        p.text("Robot contro le belve: scegli il campo, batti una squadra per sbloccare la successiva", sw / 2, 1.52f * s, 0.34f * s, Painter.ALIGN_CENTER, WHITE);
+        for (int pos = 0; pos < Match.ORDER.length; pos++) {          // schede dei campi, dal più piccolo al più grande
+            int fl = Match.ORDER[pos];
+            float[] t = tab(pos, sw, sh);
+            boolean sel = fl == w.level;
+            p.rect(t[0], t[1], t[2], t[3], sel ? 0xE8203040 : 0xB0101418);
+            p.rect(t[0], t[1] + t[3] - 0.1f * s, t[2], 0.1f * s, sel ? FIELD_COLORS[fl] : 0x40FFFFFF);
+            float ts = Math.min(0.36f * s, t[2] / (Match.TABS[fl].length() * 0.62f));
+            p.text(Match.TABS[fl], t[0] + t[2] / 2, t[1] + 0.5f * s, ts, Painter.ALIGN_CENTER, sel ? FIELD_COLORS[fl] : 0xFFB0BEC5);
+            p.text(Match.format(fl), t[0] + t[2] / 2, t[1] + 0.92f * s, 0.3f * s, Painter.ALIGN_CENTER, sel ? WHITE : 0xFF90A4AE);
+        }
+        int lv = w.level;
+        p.text(Soccer.PLAYERS[lv] + " contro " + Soccer.PLAYERS[lv] + "  -  " + Match.SUBTITLES[lv], sw / 2, 3.38f * s, 0.28f * s, Painter.ALIGN_CENTER, 0xFFB0BEC5);
+        {
             for (int f = 0; f < Foes.COUNT; f++) {
-                float[] c = card(lv, f, sw, sh);
+                float[] c = card(f, sw, sh);
                 boolean open = w.unlocked(lv, f), won = w.beaten(lv, f);
                 p.rect(c[0], c[1], c[2], c[3], open ? 0xD8101820 : 0xA0101418);
                 p.rect(c[0], c[1], 0.12f * s, c[3], open ? Foes.COLORS[f] : 0xFF455A64);

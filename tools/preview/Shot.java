@@ -66,6 +66,9 @@ public class Shot {
         SoccerScene scene = new SoccerScene();
         Soft3D tiny = new Soft3D(1, 1, tex);
         save(m, scene, out, "menu", null);
+        m.selectField(3);                                                   // il menu col campo a otto scelto: dietro, le squadre schierate
+        save(m, scene, out, "menu_otto", null);
+        m.selectField(0);
         float[] times = {0.5f, 6f, 20f};
         for (int lv = 0; lv < Soccer.LEVELS; lv++) {
             m.start(lv);

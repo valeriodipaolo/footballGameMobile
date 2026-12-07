@@ -68,8 +68,9 @@ final class MatchView extends FrameLayout {
         if (tapped) {
             tapped = false;
             if (m.state == Match.MENU) {
-                int hit = Hud.menuHit(tapX, tapY, viewW, viewH);
-                if (hit >= 0 && m.unlocked(hit / Foes.COUNT, hit % Foes.COUNT)) m.start(hit / Foes.COUNT, hit % Foes.COUNT);
+                int hit = Hud.menuHit(tapX, tapY, viewW, viewH, m.level);
+                if (hit <= -2) m.selectField(-2 - hit);                   // scheda di un campo
+                else if (hit >= 0 && m.unlocked(hit / Foes.COUNT, hit % Foes.COUNT)) m.start(hit / Foes.COUNT, hit % Foes.COUNT);
             } else if (m.endReady()) {
                 int b = Hud.endHit(tapX, tapY, viewW, viewH);
                 if (b == 0) { if (m.state == Match.WON && m.hasNext()) m.next(); else m.newMatch(); } else if (b == 1) m.menu();

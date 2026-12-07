@@ -42,8 +42,8 @@ final class SoccerFx {
     /** Scossa della camera (secondi che restano). */
     float shake;
     private int lastPhase = -1;
-    private final int[] lastState = new int[2 * Soccer.N];
-    private final float[] lastStT = new float[2 * Soccer.N];
+    private final int[] lastState = new int[2 * Soccer.MAX];
+    private final float[] lastStT = new float[2 * Soccer.MAX];
     private float lastBallSp;
 
     void build(Soccer s) {

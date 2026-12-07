@@ -5,8 +5,9 @@ Nasce dal livello 48 (calcetto) di [platformGameMobile](https://github.com/valer
 
 ## La partita
 
-- Calcetto 5 contro 5 in un campo chiuso da sponde e rete (la palla non esce mai), nella savana col Kilimangiaro sullo sfondo.
-- Cinque robot (la tua squadra) contro cinque avversari, scelti fra cinque squadre di difficoltà crescente:
+- Partite da 3 contro 3 a 8 contro 8 in un campo chiuso da sponde e rete (la palla non esce mai), nella savana col
+  Kilimangiaro sullo sfondo.
+- I robot (la tua squadra) contro una di cinque squadre avversarie di difficoltà crescente:
   1. **Babbuini** (babbuini oliva: muso lungo da cane, criniera, coda ad arco): agili ma imprecisi, per cominciare.
   2. **Tigri**: arancioni a strisce, più veloci (anche col pallone), letali in contropiede.
   3. **Gorilla**: grossi, neri col dorso argentato e senza coda; tiri potenti e tackle duri.
@@ -14,9 +15,14 @@ Nasce dal livello 48 (calcetto) di [platformGameMobile](https://github.com/valer
   5. **Draghi**: squame verdi, spine, corna, ali e occhi di fuoco; i più veloci e potenti, col portiere migliore.
   Ogni squadra ha il suo profilo (`core3d/Foes.java`): velocità, precisione e potenza del tiro, tiri da lontano, frequenza dei
   tackle, dribbling e bravura del portiere. Si parte dai babbuini; battendo una squadra si sblocca la successiva su quel campo.
-- Due campi, da scegliere nel menu iniziale (ognuno con le sue cinque squadre):
-  1. **Calcetto nella savana**: campo 20 x 32 m, porte da 3,6 m (il livello 48 di platformGameMobile).
-  2. **Campo grande**: campo 28 x 44 m, porte da 5,2 m; formazioni, camera e portieri si adattano.
+- Quattro campi, scelti con le schede in cima al menu iniziale (ognuno con le sue cinque squadre da sbloccare):
+  1. **Campo piccolo**, 3 contro 3: campo 16 x 25 m, porte da 3,6 m; portiere, centrale e punta (quando il centrale sale
+     col pallone la punta rientra al suo posto).
+  2. **Calcetto nella savana**, 5 contro 5: campo 20 x 32 m, porte da 3,6 m (il livello 48 di platformGameMobile).
+  3. **Campo grande**, 5 contro 5: campo 28 x 44 m, porte da 5,2 m.
+  4. **Campo a otto**, 8 contro 8: campo 32 x 52 m, porte da 6 m; portiere, tre dietro (due terzini e il centrale), tre a
+     centrocampo (due ali e il mediano) e una punta. I terzini dei robot restano dietro, quelli avversari salgono a sostegno.
+  Formazioni, camera e portieri si adattano a ogni campo.
 - Comandi: joystick a sinistra; a destra tre tasti, che cambiano con la fase.
   - **In possesso palla**: PASSAGGIO (semiautomatico: al compagno verso cui spingi la levetta), TIRO (semiautomatico: tenendo
     premuto si carica, la levetta sceglie il palo), DRIBBLING (giravolta che scarta i contrasti, poi 1,6 s di ripresa: la barra
@@ -24,7 +30,7 @@ Nasce dal livello 48 (calcetto) di [platformGameMobile](https://github.com/valer
   - **In difesa**: TACKLE pulito (solo a un passo dal pallone; se riesce si riparte subito col pallone), SCIVOLATA (arriva più
     lontano; se va a vuoto si resta a terra un attimo, se riesce ci si rialza subito), CAMBIO del robot guidato.
 - Anche i babbuini hanno il tempo di ripresa tra un dribbling e l'altro, e usano sia il tackle pulito sia la scivolata.
-- In campo: in attacco il centrale (e un laterale) restano dietro al pallone; a palla persa chi è rimasto avanti rientra di
+- In campo: in attacco il centrale (e un laterale, o i terzini nel campo a otto) restano dietro al pallone; a palla persa chi è rimasto avanti rientra di
   corsa e il centrale si mette fra il pallone e la porta, così i contropiede non trovano la difesa vuota.
 - Durata 2:30; in parità si va al golden gol (col passare del tempo i portieri si stancano). A fine partita: RIVINCITA (o, se hai
   vinto, SFIDA la squadra successiva) e MENU; il tasto indietro torna al menu.

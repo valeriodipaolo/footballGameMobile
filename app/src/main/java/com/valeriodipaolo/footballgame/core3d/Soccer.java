@@ -3,18 +3,33 @@ package com.valeriodipaolo.footballgame.core3d;
 import java.util.Random;
 
 /**
- * Calcetto 5 contro 5 in un campo chiuso da sponde e rete (la palla non esce mai): cinque robot uguali contro cinque
- * cercopitechi verdi della Tanzania (i "babbuini" dall'inguine azzurro). Il giocatore guida il robot col pallone o, quando
- * il pallone è degli altri, il robot più vicino; il cambio è automatico. Due tasti: in attacco tiro (o passaggio, se davanti
- * c'è un compagno e non la porta) e dribbling (una giravolta che scarta il tackle); in difesa tackle in scivolata e corsa.
+ * Partita in un campo chiuso da sponde e rete (la palla non esce mai): robot uguali contro una squadra di belve (Foes), da
+ * 3 contro 3 a 8 contro 8 secondo il campo. Il giocatore guida il robot col pallone o, quando il pallone è degli altri, il
+ * robot più vicino; il cambio è automatico. Due tasti: in attacco tiro (o passaggio, se davanti c'è un compagno e non la
+ * porta) e dribbling (una giravolta che scarta il tackle); in difesa tackle in scivolata e corsa.
  * I robot attaccano verso +z, le scimmie verso -z. Logica pura, senza grafica: la disegna SoccerScene.
  */
 public final class Soccer {
     /** Sponda, raggio del pallone e dei giocatori (uguali in tutti i campi). */
     public static final float BOARD = 0.95f, BR = 0.2f, PR = 0.42f;
-    /** Campi: 0 = il calcetto classico, 1 = campo grande con porte grandi. */
-    public static final int LEVELS = 2;
-    private static final float[][] FIELDS = {{10f, 16f, 1.8f, 1.45f, 1.1f}, {14f, 22f, 2.6f, 1.85f, 1.3f}};
+    /**
+     * Campi: 0 = il calcetto classico 5 contro 5, 1 = campo grande 5 contro 5 con porte grandi, 2 = campo piccolo 3 contro 3,
+     * 3 = campo a otto, 8 contro 8 (l'ordine resta questo per non toccare i salvataggi; il menu li mostra dal più piccolo).
+     */
+    public static final int LEVELS = 4;
+    /** Mezzo campo x, mezzo campo z, mezza luce della porta, altezza e profondità della porta, per ogni campo. */
+    private static final float[][] FIELDS = {{10f, 16f, 1.8f, 1.45f, 1.1f}, {14f, 22f, 2.6f, 1.85f, 1.3f},
+            {8f, 12.5f, 1.8f, 1.45f, 1.1f}, {16f, 26f, 3.0f, 2.0f, 1.5f}};
+    /** Giocatori per squadra in ogni campo, portiere compreso. */
+    public static final int[] PLAYERS = {5, 5, 3, 8};
+    /** Il massimo di giocatori per squadra (per chi prepara gli array prima di sapere il campo). */
+    public static final int MAX = 8;
+    /**
+     * Ruoli: portiere; centrale, l'ultimo uomo; laterale prudente (fra i robot resta dietro, fra le belve sale poco); ala, che
+     * sale larga; punta; terzino, che nel campo a otto resta dietro di lato in tutte e due le squadre; mediano, che sostiene
+     * l'azione da dietro, in mezzo.
+     */
+    public static final int GK = 0, CB = 1, SB = 2, WING = 3, ST = 4, FB = 5, CM = 6;
     /** Mezzo campo (x di lato, z in lunghezza), porta (mezza luce, altezza, profondità) del campo di questa partita. */
     public final float HX, HZ, GW, GH, GD;
     /** Raggio dell'area di rigore (quarti di cerchio attorno ai pali) e scala del campo rispetto a quello classico. */
@@ -24,7 +39,10 @@ public final class Soccer {
     public final int foe;
     final Foes.Profile F;
     private static final Foes.Profile BASE = Foes.PROFILES[Foes.BABOONS];
-    public static final int N = 5;
+    /** Giocatori per squadra in questa partita (portiere compreso): in p prima i robot (0..N-1), poi le belve (N..2N-1). */
+    public final int N;
+    /** Indice nella squadra del centrale, della punta (che batte il calcio d'inizio) e di chi prende il posto del centrale quando sale lui. */
+    public final int CB_I, ST_I, BACKUP_I;
     /** Durata della partita in secondi; in parità si va al golden gol. */
     public static final float MATCH = 150f;
     public static final int ROBOTS = 0, MONKEYS = 1;
@@ -61,10 +79,13 @@ public final class Soccer {
         public float diveH = 0.5f, parryAt = -9f, catchAt = -9f;
         boolean dodged;
         final float baseX, baseF;
+        /** Ruolo in campo (GK, CB, SB, WING, ST, FB, CM). */
+        public final int role;
 
-        P(int team, int idx, float baseX, float baseF) {
+        P(int team, int idx, int role, float baseX, float baseF) {
             this.team = team;
             this.idx = idx;
+            this.role = role;
             this.keeper = idx == 0;
             this.baseX = baseX;
             this.baseF = baseF;
@@ -76,7 +97,7 @@ public final class Soccer {
         public boolean immune() { return state == DRIBBLE || state == LEAP || state == HOLD; }
     }
 
-    public final P[] p = new P[2 * N];
+    public final P[] p;
     public float bx, by = BR, bz, bvx, bvy, bvz;
     /** Chi ha il pallone (indice in p) o -1 se è libero. */
     public int owner = -1, ctrl, goalsR, goalsM, phase = KICKOFF, lastTouch = -1;
@@ -106,7 +127,10 @@ public final class Soccer {
 
     public Soccer(long seed, int level) { this(seed, level, Foes.BABOONS); }
 
-    /** Partita sul campo level (0 calcetto, 1 campo grande) contro la squadra foe (Foes: babbuini, tigri, gorilla, cyborg, draghi). */
+    /**
+     * Partita sul campo level (0 calcetto, 1 campo grande, 2 campo piccolo 3 contro 3, 3 campo a otto) contro la squadra foe
+     * (Foes: babbuini, tigri, gorilla, cyborg, draghi).
+     */
     public Soccer(long seed, int level, int foe) {
         this.level = Math.max(0, Math.min(LEVELS - 1, level));
         this.foe = Math.max(0, Math.min(Foes.COUNT - 1, foe));
@@ -115,9 +139,28 @@ public final class Soccer {
         HX = f[0]; HZ = f[1]; GW = f[2]; GH = f[3]; GD = f[4];
         SX = HX / 10f; SZ = HZ / 16f;
         AREA = 5f * SZ;
+        N = PLAYERS[this.level];
         rnd.setSeed(seed);
-        float[][] base = {{0, -HZ + 0.7f}, {-4.2f * SX, -6.5f * SZ}, {4.2f * SX, -6.5f * SZ}, {0f, -9.5f * SZ}, {0f, -2.8f * SZ}};     // portiere, tre dietro (due ai lati e uno centrale), una punta
-        for (int t = 0; t < 2; t++) for (int i = 0; i < N; i++) p[t * N + i] = new P(t, i, base[i][0], base[i][1]);
+        int[] roles;
+        float[][] base;
+        float gk = -HZ + 0.7f;
+        if (N == 3) {                     // portiere, un centrale e una punta: quando il centrale sale col pallone la punta rientra
+            roles = new int[] {GK, CB, ST};
+            base = new float[][] {{0, gk}, {-1.2f * SX, -8f * SZ}, {1.2f * SX, -2.8f * SZ}};
+            CB_I = 1; ST_I = 2; BACKUP_I = 2;
+        } else if (N == 8) {              // portiere, tre dietro (due terzini e il centrale), tre a centrocampo (due ali e il mediano), una punta
+            roles = new int[] {GK, FB, FB, CB, ST, WING, WING, CM};
+            base = new float[][] {{0, gk}, {-4.8f * SX, -8.5f * SZ}, {4.8f * SX, -8.5f * SZ}, {0f, -10f * SZ}, {0f, -2.6f * SZ},
+                    {-5.4f * SX, -4.8f * SZ}, {5.4f * SX, -4.8f * SZ}, {0f, -6f * SZ}};
+            CB_I = 3; ST_I = 4; BACKUP_I = 7;
+        } else {                          // portiere, tre dietro (due ai lati e uno centrale), una punta
+            roles = new int[] {GK, SB, WING, CB, ST};
+            base = new float[][] {{0, gk}, {-4.2f * SX, -6.5f * SZ}, {4.2f * SX, -6.5f * SZ}, {0f, -9.5f * SZ}, {0f, -2.8f * SZ}};
+            CB_I = 3; ST_I = 4; BACKUP_I = 1;
+        }
+        p = new P[2 * N];
+        markOf = new int[2 * N];
+        for (int t = 0; t < 2; t++) for (int i = 0; i < N; i++) p[t * N + i] = new P(t, i, roles[i], base[i][0], base[i][1]);
         kickoff(ROBOTS);
         msg = "CALCIO D'INIZIO!";
         msgT = 1.6f;
@@ -138,20 +181,20 @@ public final class Soccer {
             q.z = wz(q, q.baseF);
             if (!q.keeper && q.team != team) {                                             // fuori dal cerchio di centrocampo
                 q.z = wz(q, Math.min(q.baseF, -3.6f * SZ));
-                if (q.idx == 4) q.x = wx(q, 2.6f * SX);                                         // la punta avversaria di lato, non davanti alla palla
+                if (q.idx == ST_I) q.x = wx(q, 2.6f * SX);                                      // la punta avversaria di lato, non davanti alla palla
             }
             q.vx = q.vz = q.dvx = q.dvz = 0;
             q.yaw = q.team == ROBOTS ? 0 : (float) Math.PI;
             q.state = RUN; q.stT = 0; q.y = q.vy = 0; q.cool = q.noTouch = 0; q.react = -1f; q.dodged = false;
         }
-        P k = p[team * N + 4];
+        P k = p[team * N + ST_I];
         k.x = 0;
         k.z = -k.dir() * 0.6f;
         bx = 0; bz = 0; by = BR; bvx = bvy = bvz = 0;
         owner = k.team * N + k.idx;
         lastTouch = owner;
         longShot = false;
-        ctrl = team == ROBOTS ? owner : 3;
+        ctrl = team == ROBOTS ? owner : CB_I;
         phase = KICKOFF;
         phaseT = 0;
     }
@@ -600,13 +643,21 @@ public final class Soccer {
             tz = wz(q, tf);
         } else if (ours) {                                         // la squadra attacca: gli attaccanti si allargano e salgono, i difensori coprono
             float f = bf;
-            // la punta va avanti; i due laterali salgono larghi a sostegno; il centrale resta dietro.
-            // I robot sono più prudenti: al massimo due avanti (punta e laterale destro), due sempre dietro
-            boolean striker = q.idx == 4, back = q.idx == 3 || (q.team == ROBOTS && q.idx == 1);
-            float lane = striker ? 1.8f * SX * (float) Math.sin(time * 0.6f) : back ? (q.idx == 3 ? (q.team == ROBOTS ? 2.2f * SX : 0f) : -2.6f * SX)
+            // la punta va avanti; le ali (i laterali che salgono) si allargano a sostegno; il centrale resta dietro, e con lui i
+            // terzini del campo a otto; il mediano segue l'azione da dietro, in mezzo.
+            // I robot sono più prudenti: nel 5 contro 5 al massimo due avanti (punta e laterale destro), due sempre dietro
+            // (nel campo a otto i terzini delle belve, come il loro laterale nel 5 contro 5, salgono a sostegno appena dietro il pallone)
+            int r = q.role;
+            boolean robot = q.team == ROBOTS;
+            boolean striker = r == ST, mid = r == CM || (!robot && r == FB), back = r == CB || (robot && (r == FB || r == SB));
+            float lane = striker ? 1.8f * SX * (float) Math.sin(time * 0.6f)
+                    : r == FB ? Math.signum(q.baseX) * (robot ? 4.4f : 3.0f) * SX
+                    : mid ? 1.4f * SX * (float) Math.sin(time * 0.5f + 1f)
+                    : back ? (r == CB ? (robot ? 2.2f * SX : 0f) : Math.signum(q.baseX) * 2.6f * SX)
                     : Math.signum(q.baseX) * (4.6f + 1.0f * (float) Math.sin(time * 0.7f + q.idx)) * SX;
             tx = wx(q, lane) * 0.85f + carrier.x * 0.15f;
             float tf = striker ? Math.min(HZ - 2.5f, f + 6f * SZ + 1.5f * (float) Math.sin(time * 0.9f))
+                    : mid ? Math.max(-HZ + 3f, Math.min(HZ - 6f, f - (r == FB ? 2f : 2.5f) * SZ + 1.2f * (float) Math.sin(time * 0.7f + q.idx)))
                     : back ? Math.max(-HZ + 3f, Math.min(-1f, f - 7f * SZ))
                     : Math.max(-HZ + 3f, Math.min(HZ - 4f, f + 1.5f + 1.5f * (float) Math.sin(time * 0.8f + q.idx)));
             tf = Math.min(tf, backLimit(q, f));
@@ -614,7 +665,7 @@ public final class Soccer {
             tx = wxWorld(tx);
         } else {                                                   // la squadra difende: chi è più vicino pressa, gli altri marcano
             if (kickGrace > 0 && q.team != kickTeam) {                // calcio d'inizio: gli avversari aspettano un attimo nella loro metà
-                go(q, wx(q, q.idx == 4 ? 2.6f * SX : q.baseX), wz(q, Math.min(q.baseF, -3.6f * SZ)), spd);
+                go(q, wx(q, q.idx == ST_I ? 2.6f * SX : q.baseX), wz(q, Math.min(q.baseF, -3.6f * SZ)), spd);
                 return;
             }
             int pr = presser(q.team);
@@ -625,7 +676,7 @@ public final class Soccer {
                 return;
             }
             P mark = markTarget(q, carrier);
-            if (q.idx == 3) {                                        // l'ultimo uomo: sempre tra il pallone e la porta, più vicino alla porta
+            if (lastMan(q)) {                                        // l'ultimo uomo: sempre tra il pallone e la porta, più vicino alla porta
                 float gz = -q.dir() * HZ;
                 tx = carrier.x * 0.35f;
                 tz = carrier.z + (gz - carrier.z) * 0.45f;
@@ -650,14 +701,26 @@ public final class Soccer {
 
     /**
      * Quanto può salire un giocatore rispetto al pallone (coordinata "in avanti" bf), perché la squadra non resti sguarnita:
-     * il centrale (3) sta sempre ben dietro e nella propria metà; fra i robot anche il laterale sinistro (1) resta dietro.
+     * il centrale sta sempre ben dietro e nella propria metà; fra i robot anche il laterale prudente e i terzini restano
+     * dietro, fra le belve salgono al massimo fino al pallone.
      */
     private float backLimit(P q, float bf) {
-        boolean centralUp = owner == q.team * N + 3 || ctrl == 3 && q.team == ROBOTS && owner < N && owner >= 0;   // il centrale porta palla (o lo guida il giocatore)
-        if (q.idx == 3 || (q.idx == 1 && centralUp)) return Math.min(bf - 6f * SZ, -2.5f * SZ);       // se sale il centrale, il laterale prende il suo posto
-        if (q.team == ROBOTS && q.idx == 1) return Math.min(bf - 3f * SZ, 0.5f * SZ);
-        if (q.team == MONKEYS && q.idx == 1) return bf + 1f;
+        boolean centralUp = owner == q.team * N + CB_I || ctrl == CB_I && q.team == ROBOTS && owner < N && owner >= 0;   // il centrale porta palla (o lo guida il giocatore)
+        if (q.role == CB || (q.idx == BACKUP_I && centralUp)) return Math.min(bf - 6f * SZ, -2.5f * SZ);   // se sale il centrale, un compagno prende il suo posto
+        boolean side = q.role == SB || q.role == FB;
+        if (side && q.team == ROBOTS) return Math.min(bf - 3f * SZ, 0.5f * SZ);
+        if (side) return bf + 1f;
         return 99f;
+    }
+
+    /**
+     * Chi fa l'ultimo uomo in difesa: il centrale. Nel 3 contro 3, se il centrale dei robot lo guida il giocatore (che può
+     * portarlo dovunque), il suo posto lo prende l'unico compagno, che allora non va a pressare né a coprire nella metà
+     * avversaria: altrimenti al recupero del pallone non resterebbe nessuno dietro.
+     */
+    private boolean lastMan(P q) {
+        if (N == 3 && q.team == ROBOTS && ctrl == CB_I) return q.idx == BACKUP_I;
+        return q.role == CB;
     }
 
     private float wxWorld(float x) { return Math.max(-HX + 0.8f, Math.min(HX - 0.8f, x)); }
@@ -669,7 +732,7 @@ public final class Soccer {
         q.dvz = dz * k;
     }
 
-    /** Il giocatore di campo (non guidato) più vicino al punto: -1 se nessuno. Nella metà avversaria il centrale (3) resta dietro. */
+    /** Il giocatore di campo (non guidato) più vicino al punto: -1 se nessuno. Nella metà avversaria il centrale resta dietro. */
     private int nearestAi(int team, float x, float z) {
         boolean high = (team == ROBOTS ? z : -z) > 2f * SZ;
         int best = -1;
@@ -677,7 +740,7 @@ public final class Soccer {
         for (int i = 1; i < N; i++) {
             int k = team * N + i;
             if (team == ROBOTS && k == ctrl) continue;
-            if (high && i == 3) continue;
+            if (high && (i == CB_I || lastMan(p[k]))) continue;
             P q = p[k];
             if (q.state == DOWN) continue;
             float d = dist(q.x, q.z, x, z);
@@ -702,16 +765,18 @@ public final class Soccer {
         P c = p[owner];
         int best = -1;
         float bd = 1e9f;
+        boolean high = (team == ROBOTS ? c.z : -c.z) > 2f * SZ;            // nel 3 contro 3, nella metà avversaria l'ultimo uomo non viene a coprire
         for (int i = 1; i < N; i++) {
             int k = team * N + i;
             if (k == presserIdx || (team == ROBOTS && k == ctrl) || p[k].state == DOWN) continue;
+            if (N == 3 && high && lastMan(p[k])) continue;
             float d = dist(p[k].x, p[k].z, c.x, c.z);
             if (d < bd) { bd = d; best = k; }
         }
         return best;
     }
 
-    private final int[] markOf = new int[2 * N];
+    private final int[] markOf;
     private float markAt = -1f;
 
     /** Marcature a uomo, una per giocatore: ogni difensore prende l'avversario libero più vicino alla sua zona (ricalcolate ogni frazione di secondo). */

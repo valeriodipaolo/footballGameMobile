@@ -3,8 +3,8 @@ package com.valeriodipaolo.footballgame.core3d;
 import com.valeriodipaolo.footballgame.core.Img;
 
 /**
- * Disegno del calcetto: il campo chiuso da sponde e rete nella savana, con il Kilimangiaro sullo sfondo; cinque robot,
- * cinque cercopitechi e il pallone. La camera sta alta dietro la porta dei robot e segue il pallone: si attacca verso
+ * Disegno della partita: il campo chiuso da sponde e rete nella savana, con il Kilimangiaro sullo sfondo; i robot e gli
+ * avversari (da 3 a 8 per squadra, secondo il campo) e il pallone. La camera sta alta dietro la porta dei robot e segue il pallone: si attacca verso
  * l'alto dello schermo, e la levetta in avanti porta verso la porta delle scimmie.
  */
 public final class SoccerScene {
@@ -12,7 +12,7 @@ public final class SoccerScene {
     private Mesh[] trees;
     private float[][] treePos, moundPos;
     private SoccerModels.Monkey mk;
-    private final HeroModel[] heroes = new HeroModel[Soccer.N];
+    private final HeroModel[] heroes = new HeroModel[Soccer.MAX];
     private final float[] view = new float[16], proj = new float[16], m = new float[16], mb = new float[16], ml = new float[16];
     private final float[] ballRot = Mat4.identity(), tmp = new float[16], tmp2 = new float[16], lm = new float[16];
     private float camX, camZ, lbx, lbz, lastT = -1;
@@ -49,7 +49,7 @@ public final class SoccerScene {
         mound = SoccerModels.mound(5);
         mk = Creatures.build(s.foe);
         builtFoe = s.foe;
-        for (int i = 0; i < Soccer.N; i++) heroes[i] = new HeroModel();
+        for (int i = 0; i < Soccer.MAX; i++) heroes[i] = i < s.N ? new HeroModel() : null;
         trees = new Mesh[5];
         for (int i = 0; i < trees.length; i++) trees[i] = SoccerModels.acacia(100 + i * 17);
         java.util.Random r = new java.util.Random(47);
@@ -84,7 +84,8 @@ public final class SoccerScene {
         float k = 1f - (float) Math.exp(-dt * 3.2f);
         camX += (tx - camX) * k;
         camZ += (tz - camZ) * k;
-        float ck = 1f + 0.55f * (Math.max(s.SX, s.SZ) - 1f);           // nel campo grande la camera sta più alta e più indietro
+        // nei campi grandi la camera sta più alta e più indietro (nel campo a otto non troppo, o i giocatori diventano minuscoli)
+        float ck = 1f + 0.55f * (Math.min(1.45f, Math.max(s.SX, s.SZ)) - 1f);
         if (fixedCam != null) Mat4.lookAt(view, fixedCam[0], fixedCam[1], fixedCam[2], fixedCam[3], fixedCam[4], fixedCam[5]);
         else {
             float near = 1f - 0.3f * zoom, sh = fx.shake / 0.5f;
@@ -141,8 +142,8 @@ public final class SoccerScene {
         // chi ha segnato (o vinto) festeggia, chi ha subito (o perso) è deluso; al pareggio finale nessuno dei due
         boolean robotsWin = party && (s.phase == Soccer.END ? winner == Soccer.ROBOTS : s.bz > 0);
         boolean monkeysWin = party && (s.phase == Soccer.END ? winner == Soccer.MONKEYS : s.bz < 0);
-        for (int i = 0; i < Soccer.N; i++) drawRobot(g, s, s.p[i], heroes[i], robotsWin, monkeysWin);
-        for (int i = 0; i < Soccer.N; i++) drawMonkey(g, s, s.p[Soccer.N + i], monkeysWin, robotsWin);
+        for (int i = 0; i < s.N; i++) drawRobot(g, s, s.p[i], heroes[i], robotsWin, monkeysWin);
+        for (int i = 0; i < s.N; i++) drawMonkey(g, s, s.p[s.N + i], monkeysWin, robotsWin);
 
         Soccer.P c = s.owner == 0 ? s.p[0] : s.controlled();                   // col pallone in mano al portiere si guida lui
         if (s.phase == Soccer.PLAY || s.phase == Soccer.KICKOFF) {
@@ -190,7 +191,7 @@ public final class SoccerScene {
     // ------------------------------------------------------------------ portieri: tuffo, presa, respinta
 
     /** Rollio e sollevamento visibili dei portieri, inseguiti con dolcezza fra uno stato e l'altro (per indice in s.p). */
-    private final float[] vRoll = new float[2 * Soccer.N], vLift = new float[2 * Soccer.N];
+    private final float[] vRoll = new float[2 * Soccer.MAX], vLift = new float[2 * Soccer.MAX];
 
     private static float clamp01(float x) { return Math.max(0f, Math.min(1f, x)); }
 
@@ -231,7 +232,7 @@ public final class SoccerScene {
     }
 
     /** Orientamento visibile: nel tuffo e mentre si rialza il portiere guarda il campo, poi torna verso il pallone. */
-    private final float[] vYaw = new float[2 * Soccer.N];
+    private final float[] vYaw = new float[2 * Soccer.MAX];
 
     private float keeperYaw(Soccer.P q, int pi, float dt, boolean quad) {
         boolean dive = q.keeper && (q.state == Soccer.DIVE || ((q.state == Soccer.DOWN || q.state == Soccer.HOLD) && Math.abs(vRoll[pi]) > 0.05f));
@@ -261,7 +262,7 @@ public final class SoccerScene {
 
     // ------------------------------------------------------------------ robot
 
-    private final float[][] robotPose = new float[Soccer.N][HeroModel.P_COUNT];
+    private final float[][] robotPose = new float[Soccer.MAX][HeroModel.P_COUNT];
 
     private static void setPose(float[] p, float legA, float legB, float kneeA, float kneeB, float armA, float armB, float elbA, float elbB,
                                 float spA, float spB, float legSp) {
@@ -275,7 +276,7 @@ public final class SoccerScene {
 
     private void drawRobot(Gfx3D g, Soccer s, Soccer.P q, HeroModel h, boolean party, boolean sad) {
         float dt = animDt(s);
-        int pi = q.team * Soccer.N + q.idx;
+        int pi = q.team * s.N + q.idx;
         float hop = 0f, spin = 0f, bodyPitch = 0f, bodyRoll = 0f, drop = 0f;
         float[] pose = robotPose[q.idx];
         boolean posed = false;
@@ -463,7 +464,7 @@ public final class SoccerScene {
         // in porta stanno tutti a quattro zampe, anche i primati: acquattati, pronti al balzo
         boolean quad = Foes.QUAD[s.foe];
         boolean keepStates = q.keeper && (q.state == Soccer.RUN || q.state == Soccer.DIVE || q.state == Soccer.HOLD || q.state == Soccer.KICK || q.state == Soccer.DOWN);
-        int pi = q.team * Soccer.N + q.idx;
+        int pi = q.team * s.N + q.idx;
         float ms = MS * Foes.PROFILES[s.foe].size;
         boolean blended = false;
         if (party) {
@@ -561,8 +562,8 @@ public final class SoccerScene {
     // ------------------------------------------------------------------ andature
 
     /** Fase del ciclo dei passi (0..1) di ogni giocatore, inclinazione in curva, coda che resta indietro, ultimo orientamento. */
-    private final float[] cyc = new float[2 * Soccer.N], leanV = new float[2 * Soccer.N], tailYaw = new float[2 * Soccer.N],
-            tailYawV = new float[2 * Soccer.N], lastYaw = new float[2 * Soccer.N], turnV = new float[2 * Soccer.N];
+    private final float[] cyc = new float[2 * Soccer.MAX], leanV = new float[2 * Soccer.MAX], tailYaw = new float[2 * Soccer.MAX],
+            tailYawV = new float[2 * Soccer.MAX], lastYaw = new float[2 * Soccer.MAX], turnV = new float[2 * Soccer.MAX];
 
     /** Velocità di rotazione (rad/s), smorzata. */
     private float turnRate(int pi, float yaw) {
@@ -682,7 +683,7 @@ public final class SoccerScene {
     }
 
     /** Posa attuale (per i passaggi morbidi fra le pose del portiere quadrupede). */
-    private final float[][] qCur = new float[2 * Soccer.N][16];
+    private final float[][] qCur = new float[2 * Soccer.MAX][16];
     private final float[] qTgt = new float[16];
 
     private void qStore(float[] c) {

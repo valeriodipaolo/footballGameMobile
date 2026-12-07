@@ -10,11 +10,16 @@ public final class Match {
     public static final int PLAYING = 0, WON = 2, GAME_OVER = 3, MENU = 4;
     private static final float STEP = 1f / 120f;
     /** Chiavi di salvataggio dei traguardi per campo (il primo è la stessa del livello 48 di platformGameMobile). */
-    private static final String[] IDS = {"l47", "big"};
+    private static final String[] IDS = {"l47", "big", "small", "eight"};
     /** Nomi dei campi, per il menu e il tabellone. */
-    public static final String[] TITLES = {"CALCETTO NELLA SAVANA", "CAMPO GRANDE"};
-    public static final String[] SUBTITLES = {"Campo 20 x 32 m, porte da 3,6 m", "Campo 28 x 44 m, porte da 5,2 m"};
-    /** Campo della partita (0 classico, 1 grande). */
+    public static final String[] TITLES = {"CALCETTO NELLA SAVANA", "CAMPO GRANDE", "CAMPO PICCOLO", "CAMPO A OTTO"};
+    /** Nome breve sulle schede del menu. */
+    public static final String[] TABS = {"CALCETTO", "CAMPO GRANDE", "CAMPO PICCOLO", "CAMPO A OTTO"};
+    public static final String[] SUBTITLES = {"Campo 20 x 32 m, porte da 3,6 m", "Campo 28 x 44 m, porte da 5,2 m",
+            "Campo 16 x 25 m, porte da 3,6 m", "Campo 32 x 52 m, porte da 6 m"};
+    /** Ordine dei campi nel menu: dal più piccolo al più grande. */
+    public static final int[] ORDER = {2, 0, 1, 3};
+    /** Campo della partita (0 calcetto, 1 grande, 2 piccolo 3 contro 3, 3 a otto); nel menu è il campo scelto nelle schede. */
     public int level;
     /** Squadra avversaria (Foes): si sblocca battendo la precedente sullo stesso campo. */
     public int foe;
@@ -59,6 +64,17 @@ public final class Match {
         state = MENU;
         stateTime = 0;
     }
+
+    /** Nel menu si sceglie un campo: dietro il menu compaiono quel campo e le due squadre schierate. */
+    public void selectField(int lv) {
+        lv = Math.max(0, Math.min(Soccer.LEVELS - 1, lv));
+        if (lv == level && soccer.level == lv) return;
+        level = lv;
+        soccer = new Soccer(4711, lv);
+    }
+
+    /** "3 contro 3" e così via: quanti giocatori per squadra nel campo lv. */
+    public static String format(int lv) { return Soccer.PLAYERS[lv] + " CONTRO " + Soccer.PLAYERS[lv]; }
 
     public void newMatch() {
         soccer = new Soccer(4711 + level * 13 + foe * 101, level, foe);
