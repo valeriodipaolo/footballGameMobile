@@ -99,7 +99,10 @@ public final class Match {
     }
 
     public void update(float dt) {
-        acc += Math.min(dt, 0.05f);
+        // rallentatore: il primo istante dopo il gol va a un terzo della velocità
+        Soccer s = soccer;
+        float slow = s != null && s.phase == Soccer.GOAL && s.phaseT < 0.45f ? 0.3f : 1f;
+        acc += Math.min(dt, 0.05f) * slow;
         while (acc >= STEP) {
             step(STEP);
             acc -= STEP;

@@ -8,7 +8,7 @@ import com.valeriodipaolo.footballgame.core.Img;
  * l'alto dello schermo, e la levetta in avanti porta verso la porta delle scimmie.
  */
 public final class SoccerScene {
-    private Mesh sky, mountains, savanna, pitchMesh, lines, boards, posts, net, goal, goalNet, ball, ring, marker, flood, lamps, mound;
+    private Mesh sky, mountains, savanna, pitchMesh, lines, boards, posts, net, goal, ball, ring, marker, flood, lamps, mound;
     private Mesh[] trees;
     private float[][] treePos, moundPos;
     private SoccerModels.Monkey mk;
@@ -20,6 +20,7 @@ public final class SoccerScene {
     private final float[] ident = Mat4.identity();
 
     private int builtFor = -1, builtFoe = -1;
+    private final SoccerFx fx = new SoccerFx();
     /** Camera fissa per le anteprime sul PC (occhio x,y,z e punto guardato x,y,z); null = la camera della partita. */
     public float[] fixedCam;
 
@@ -39,7 +40,7 @@ public final class SoccerScene {
         posts = SoccerModels.cagePosts(s);
         net = SoccerModels.cageNet(s);
         goal = SoccerModels.goalFrame(s);
-        goalNet = SoccerModels.goalNet(s);
+        fx.build(s);
         ball = SoccerModels.ball(Soccer.BR);
         ring = SoccerModels.ring();
         marker = SoccerModels.marker();
@@ -74,16 +75,22 @@ public final class SoccerScene {
         float dt = lastT < 0 ? 1f : Math.max(0f, Math.min(0.1f, s.time - lastT));
         lastT = s.time;
         frameDt = dt;
+        fx.update(s, dt);
 
-        // camera: alta dietro la porta dei robot, segue il pallone con calma
-        float tx = s.bx * 0.55f, tz = Math.max(-s.HZ + 2.5f, Math.min(s.HZ - 6.5f, s.bz - 1f));
+        // camera: alta dietro la porta dei robot, segue il pallone con calma; al gol si avvicina alla porta e trema
+        float zoom = s.phase == Soccer.GOAL ? smooth01(s.phaseT / 0.9f) * (1f - smooth01((s.phaseT - 2.0f) / 0.6f)) : 0f;
+        float tx = s.bx * (0.55f + 0.25f * zoom), tz = Math.max(-s.HZ + 2.5f, Math.min(s.HZ - 6.5f + 3f * zoom, s.bz - 1f));
         if (!camInit) { camX = tx; camZ = tz; camInit = true; }
         float k = 1f - (float) Math.exp(-dt * 3.2f);
         camX += (tx - camX) * k;
         camZ += (tz - camZ) * k;
         float ck = 1f + 0.55f * (Math.max(s.SX, s.SZ) - 1f);           // nel campo grande la camera sta più alta e più indietro
         if (fixedCam != null) Mat4.lookAt(view, fixedCam[0], fixedCam[1], fixedCam[2], fixedCam[3], fixedCam[4], fixedCam[5]);
-        else Mat4.lookAt(view, camX, 7.4f * ck, camZ - 8.4f * ck, camX * 0.92f, 0f, camZ + 2.4f);
+        else {
+            float near = 1f - 0.3f * zoom, sh = fx.shake / 0.5f;
+            float ox = sh * 0.16f * (float) Math.sin(s.time * 53f), oy = sh * 0.11f * (float) Math.sin(s.time * 47f + 1f);
+            Mat4.lookAt(view, camX + ox, 7.4f * ck * near + oy, camZ - 8.4f * ck * near, camX * 0.92f + ox * 0.5f, 0f, camZ + 2.4f);
+        }
         Mat4.perspective(proj, 48f, aspect, 0.3f, 600f);
         g.begin(view, proj, 0.95f, 0.86f, 0.7f, 70f, 280f, 0.75f);
         g.grade(1.06f, 0.99f, 0.88f);
@@ -104,7 +111,7 @@ public final class SoccerScene {
             Mat4.translate(m, 0, 0, sgn * s.HZ);
             if (sgn < 0) Mat4.rotateY(m, (float) Math.PI);
             g.draw(goal, m, 1, 1, 1, 1, 0.1f);
-            g.draw(goalNet, m, 1, 1, 1, 1, 0.15f);
+            g.draw(fx.nets[sgn > 0 ? 0 : 1], m, 1, 1, 1, 1, 0.15f);
         }
         for (int i = 0; i < 4; i++) {
             float fx = (i & 1) == 0 ? -1 : 1, fz = (i & 2) == 0 ? -1 : 1;
@@ -163,6 +170,7 @@ public final class SoccerScene {
         Mat4.translate(m, s.bx, s.by, s.bz);
         Mat4.mul(mb, m, ballRot);
         g.draw(ball, mb, 1, 1, 1, 1, 0.05f);
+        fx.draw(g, id);
 
         g.draw(net, id, 1, 1, 1, 1, 0);
         g.end();
@@ -464,7 +472,7 @@ public final class SoccerScene {
             else lift += quadParty(k, q, t);                          // gli altri festeggiano a quattro zampe
         } else if (sad) {
             creatureSad(k, q, t, quad);
-            blendPose(pi, 3f);                                         // si siede o si sdraia piano piano
+            blendPose(pi, 4.5f);                                       // si siede o si sdraia piano piano
             blended = true;
         } else if (quad && keepStates) {
             lift += quadKeeper(s, q, k, pi, t);

@@ -7,7 +7,7 @@ Nasce dal livello 48 (calcetto) di [platformGameMobile](https://github.com/valer
 
 - Calcetto 5 contro 5 in un campo chiuso da sponde e rete (la palla non esce mai), nella savana col Kilimangiaro sullo sfondo.
 - Cinque robot (la tua squadra) contro cinque avversari, scelti fra cinque squadre di difficoltà crescente:
-  1. **Babbuini** (cercopitechi verdi della Tanzania): agili ma imprecisi, per cominciare.
+  1. **Babbuini** (babbuini oliva: muso lungo da cane, criniera, coda ad arco): agili ma imprecisi, per cominciare.
   2. **Tigri**: arancioni a strisce, più veloci (anche col pallone), letali in contropiede.
   3. **Gorilla**: grossi, neri col dorso argentato e senza coda; tiri potenti e tackle duri.
   4. **Cyborg**: pantere di metallo con le luci azzurre e la fessura rossa degli occhi; precisi e veloci.
@@ -39,11 +39,20 @@ Nasce dal livello 48 (calcetto) di [platformGameMobile](https://github.com/valer
   respinta), atterraggio sul fianco e rialzata; presa con le braccia che stringono il pallone al petto; rinvio.
   Tigri, cyborg e draghi restano sempre a quattro zampe: in porta aspettano acquattati, parano con un balzo felino
   verso il pallone e atterrano sulle zampe, bloccano il pallone sdraiati fra le zampe davanti, rinviano con una zampata;
-  festeggiano con inchini di gioco e balzi. Babbuini e gorilla, primati, si alzano sulle zampe dietro.
-  Il robot ha pose complete di braccia e gambe (calcio, tuffo, presa).
-- `core3d/SoccerModels.java` — modelli: cercopiteco a pezzi, pallone, porte, reti, fari, acacia. `HeroModel.java` — il robot.
+  festeggiano con inchini di gioco e balzi. I portieri babbuino e gorilla, primati, stanno ritti sulle zampe dietro.
+  Andature dei quadrupedi secondo la velocità: passo (una zampa alla volta), trotto (in diagonale) e galoppo (con la
+  sospensione e la schiena che si flette), con i passi calcolati sulla lunghezza delle zampe perché i piedi non scivolino;
+  in curva il corpo si inclina e la coda resta indietro come una molla. Tiro e passaggio dei quadrupedi: zampata.
+  Dopo un gol: i robot festeggiano ognuno a modo suo (salti, aeroplano, pugno al cielo, balletto) o si disperano (mani
+  sulla testa, mani sulle ginocchia, testa bassa); il gorilla si batte il petto, gli altri animali giocano a quattro
+  zampe; chi subisce si siede o si sdraia col muso sulle zampe.
+  Il robot ha pose complete di braccia e gambe (calcio, tuffo, presa, festa).
+- `core3d/SoccerFx.java` — effetti: la rete della porta che si gonfia e oscilla dove la colpisce il pallone; zolle d'erba
+  e terra dalle scivolate, dai tiri forti e dai portieri che atterrano; coriandoli nei colori di chi ha segnato; scia dei
+  tiri forti; scossa della camera al gol. Al gol la camera si avvicina alla porta e il primo istante va al rallentatore.
+- `core3d/SoccerModels.java` — modelli: pallone, porte, reti, fari, acacia. `HeroModel.java` — il robot.
 - `core3d/Foes.java` — le cinque squadre avversarie (nomi, colori, profili di gioco); `core3d/Creatures.java` — i modelli di
-  tigre, gorilla, cyborg e drago: corpo modellato per anatomia (spina dorsale, muscoli, zampe, artigli, occhi lucidi), ognuno
+  babbuino, tigre, gorilla, cyborg e drago: corpo modellato per anatomia (spina dorsale, muscoli, zampe, artigli, occhi lucidi), ognuno
   con il suo scheletro (spalle, anche, collo, coda) e proporzioni; la pelliccia ha uno shader con luce morbida e bordo chiaro.
 - `core3d/FoeModels.java`, `MeshBuilder.java`, `Mesh.java`, `Mat4.java` — attrezzi di modellazione e matrici.
 - `core3d/Hud.java` — menu dei campi e delle squadre, tabellone, joystick, tre tasti, schermata finale. `core/Controls.java` — posizione dei tasti.

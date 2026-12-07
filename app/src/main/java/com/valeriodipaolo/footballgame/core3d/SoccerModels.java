@@ -155,20 +155,53 @@ final class SoccerModels {
     }
 
     /** Rete della porta: maglie di filo bianco sul fondo, sui lati e sopra. */
+    /**
+     * Filo di rete spezzato in tratti corti, così la rete si può deformare (si gonfia quando il pallone ci entra). Ogni tratto
+     * è una croce di due nastri sottili (12 vertici invece dei 36 di una scatola: la rete si ricarica a ogni fotogramma
+     * mentre si muove).
+     */
+    private static void strandSeg(MeshBuilder b, float x0, float y0, float z0, float x1, float y1, float z1, float w) {
+        float dx = x1 - x0, dy = y1 - y0, dz = z1 - z0, len = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
+        if (len < 1e-5f) return;
+        dx /= len; dy /= len; dz /= len;
+        float ax, ay, az;                                                 // due direzioni perpendicolari al filo
+        if (Math.abs(dy) < 0.9f) { ax = dz; ay = 0; az = -dx; } else { ax = 1; ay = 0; az = 0; }
+        float al = (float) Math.sqrt(ax * ax + ay * ay + az * az);
+        ax /= al; ay /= al; az /= al;
+        float bx = dy * az - dz * ay, by = dz * ax - dx * az, bz = dx * ay - dy * ax;
+        int n = Math.max(1, (int) Math.ceil(len / 0.3f));
+        float h = w * 0.5f;
+        for (int i = 0; i < n; i++) {
+            float a = len * i / n, c = len * (i + 1) / n;
+            float px = x0 + dx * a, py = y0 + dy * a, pz = z0 + dz * a, qx = x0 + dx * c, qy = y0 + dy * c, qz = z0 + dz * c;
+            for (int k = 0; k < 2; k++) {
+                float sx = (k == 0 ? ax : bx) * h, sy = (k == 0 ? ay : by) * h, sz = (k == 0 ? az : bz) * h;
+                float nx = k == 0 ? bx : ax, ny = k == 0 ? by : ay, nz = k == 0 ? bz : az;
+                b.vert(px - sx, py - sy, pz - sz, nx, ny, nz, 0.5f, 0.5f);
+                b.vert(px + sx, py + sy, pz + sz, nx, ny, nz, 0.5f, 0.5f);
+                b.vert(qx + sx, qy + sy, qz + sz, nx, ny, nz, 0.5f, 0.5f);
+                b.vert(px - sx, py - sy, pz - sz, nx, ny, nz, 0.5f, 0.5f);
+                b.vert(qx + sx, qy + sy, qz + sz, nx, ny, nz, 0.5f, 0.5f);
+                b.vert(qx - sx, qy - sy, qz - sz, nx, ny, nz, 0.5f, 0.5f);
+            }
+        }
+    }
+
+    /** Rete di una porta (deformabile: i vertici restano in memoria e cambiano a ogni fotogramma quando la rete si muove). */
     static Mesh goalNet(Soccer f) {
         MeshBuilder b = new MeshBuilder();
         b.color(214, 216, 218);
-        float gw = f.GW + 0.05f, gh = f.GH, gd = f.GD, st = 0.16f, w = 0.009f;
+        float gw = f.GW + 0.05f, gh = f.GH, gd = f.GD, st = 0.16f, w = 0.012f;
         for (float x = -gw; x <= gw + 1e-3f; x += st) {
-            strand(b, x, 0, gd, x, gh * 0.85f, gd, w);                                   // fondo
-            strand(b, x, gh, 0.02f, x, gh * 0.85f, gd, w);                                // tetto
+            strandSeg(b, x, 0, gd, x, gh * 0.85f, gd, w);                                   // fondo
+            strandSeg(b, x, gh, 0.02f, x, gh * 0.85f, gd, w);                                // tetto
         }
-        for (float y = 0; y <= gh * 0.85f + 1e-3f; y += st) strand(b, -gw, y, gd, gw, y, gd, w);
-        for (float z = 0.02f; z <= gd + 1e-3f; z += st) strand(b, -gw, gh - (gh * 0.15f) * z / gd, z, gw, gh - (gh * 0.15f) * z / gd, z, w);
+        for (float y = 0; y <= gh * 0.85f + 1e-3f; y += st) strandSeg(b, -gw, y, gd, gw, y, gd, w);
+        for (float z = 0.02f; z <= gd + 1e-3f; z += st) strandSeg(b, -gw, gh - (gh * 0.15f) * z / gd, z, gw, gh - (gh * 0.15f) * z / gd, z, w);
         for (int s = -1; s <= 1; s += 2) {
             float x = s * gw;
-            for (float z = 0.02f; z <= gd + 1e-3f; z += st) strand(b, x, 0, z, x, gh - (gh * 0.15f) * z / gd, z, w);
-            for (float y = 0; y <= gh + 1e-3f; y += st) strand(b, x, y, 0.02f, x, Math.min(y, gh * 0.85f), gd, w);
+            for (float z = 0.02f; z <= gd + 1e-3f; z += st) strandSeg(b, x, 0, z, x, gh - (gh * 0.15f) * z / gd, z, w);
+            for (float y = 0; y <= gh + 1e-3f; y += st) strandSeg(b, x, y, 0.02f, x, Math.min(y, gh * 0.85f), gd, w);
         }
         Mesh m = plain(b, 0f, 8f);
         m.castShadow = false;
