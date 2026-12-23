@@ -56,10 +56,15 @@ Nasce dal livello 48 (calcetto) di [platformGameMobile](https://github.com/valer
 - `core3d/SoccerFx.java` — effetti: la rete della porta che si gonfia e oscilla dove la colpisce il pallone; zolle d'erba
   e terra dalle scivolate, dai tiri forti e dai portieri che atterrano; coriandoli nei colori di chi ha segnato; scia dei
   tiri forti; scossa della camera al gol. Al gol la camera si avvicina alla porta e il primo istante va al rallentatore.
-- `core3d/SoccerModels.java` — modelli: pallone, porte, reti, fari, acacia. `HeroModel.java` — il robot.
+- `core3d/SoccerModels.java` — modelli: pallone, porte, reti, fari, acacia. `HeroModel.java` — il robot: casco di lamiera
+  smaltata con le giunture fra i pannelli e le viti, visiera di vetro, veste di lino con le pieghe vere, cuoio a grana su zaino,
+  cintura e stivali (impolverati di savana), arti di acciaio verniciato.
 - `core3d/Foes.java` — le cinque squadre avversarie (nomi, colori, profili di gioco); `core3d/Creatures.java` — i modelli di
   babbuino, tigre, gorilla, cyborg e drago: corpo modellato per anatomia (spina dorsale, muscoli, zampe, artigli, occhi lucidi), ognuno
-  con il suo scheletro (spalle, anche, collo, coda) e proporzioni; la pelliccia ha uno shader con luce morbida e bordo chiaro.
+  con il suo scheletro (spalle, anche, collo, coda) e proporzioni. Babbuini, tigri e gorilla hanno la pelliccia a strati: il
+  corpo ridisegnato fino a sei volte, gonfiato lungo la normale, con fili che si assottigliano salendo, pettinati verso la coda e
+  le zampe, radici in ombra e punte schiarite (meno strati da lontano); cyborg e draghi hanno pannelli laccati e squame lucide;
+  le zampe sono impolverate.
 - `core3d/FoeModels.java`, `MeshBuilder.java`, `Mesh.java`, `Mat4.java` — attrezzi di modellazione e matrici.
 - `core3d/Hud.java` — menu dei campi e delle squadre, tabellone, joystick, tre tasti, schermata finale. `core/Controls.java` — posizione dei tasti.
 - `GlRenderer.java` e `core3d/GlShaders.java` — la grafica: luce fisica in spazio lineare (sole di metà pomeriggio con ombre
@@ -69,8 +74,10 @@ Nasce dal livello 48 (calcetto) di [platformGameMobile](https://github.com/valer
   con lo sguardo e fili fitti da vicino; linee dipinte sull'erba; savana con la foto dell'erba secca, a chiazze e senza
   ripetizioni visibili; tutto attorno il panorama fotografico vero (montagne, valle, cielo), che si riflette anche sulle
   superfici lucide, con il sole e la foschia del gioco allineati a quelli della foto; reti a maglie con la trasparenza (da lontano
-  un velo, non righe spezzate); pelliccia a ciocche. Antialiasing a 4 campioni con OpenGL ES 3 (anche sul fogliame), che si
-  spegne da solo se il telefono scende sotto i 45 fotogrammi al secondo; bagliore, tono filmico e correzione colore.
+  un velo, non righe spezzate); pelliccia a strati; vernice trasparente (smalto, vetro, pallone, occhi) con un secondo riflesso
+  quasi a specchio. Antialiasing a 4 campioni con OpenGL ES 3 (anche sul fogliame e sul pelo), che si spegne da solo se il
+  telefono scende sotto i 45 fotogrammi al secondo; se non basta, gli strati del pelo si dimezzano e poi spariscono; bagliore,
+  tono filmico e correzione colore.
 - `MatchView.java` (tocchi), `MainActivity.java`, `AndroidPainter.java`, `AndroidSave.java`.
 - `app/src/main/res/drawable-nodpi` — texture e immagini dell'interfaccia (prese da platformGameMobile) e le foto del paesaggio.
 - `tools/gen_icon.py` — icona dell'app; `tools/gen_buttons.py` — i tre tasti rotondi; `tools/gen_textures.py` — rumore, maglia di rete e ombra di contatto (`fx_*.png`).
@@ -79,6 +86,10 @@ Nasce dal livello 48 (calcetto) di [platformGameMobile](https://github.com/valer
   [Drakensberg Solitary Mountain](https://polyhaven.com/a/drakensberg_solitary_mountain) (Dimitrios Savva, Jarod Guest) e la
   texture [Withered Grass](https://polyhaven.com/a/withered_grass). Si scaricano a parte (l'HDRI in 4K) e si passano al programma:
   `python3 tools/gen_photo.py drakensberg_solitary_mountain_4k.hdr withered_grass_diff_2k.jpg`.
+- `tools/gen_materials.py` — materiali dei giocatori: i fili della pelliccia (`fx_strands.png`) e lo smalto graffiato del casco
+  (`hero_metal.png`), procedurali; il lino della veste (`r3_cloth.png`) e il cuoio (`hero_leather.png`) dalle foto CC0 di Poly
+  Haven [Rough Linen](https://polyhaven.com/a/rough_linen) e [Brown Leather](https://polyhaven.com/a/brown_leather):
+  `python3 tools/gen_materials.py rough_linen_diff_1k.jpg brown_leather_albedo_1k.jpg`.
 
 ## Controlli al PC
 
@@ -86,7 +97,7 @@ Nasce dal livello 48 (calcetto) di [platformGameMobile](https://github.com/valer
   tutte le squadre, difficoltà crescente, sblocchi, tiri,
   passaggi, portieri, tackle, tempo di ripresa del dribbling, disposizione in campo).
 - `tools/glview/glview.sh` — anteprima fedele: registra le scene (menu, partite nei quattro campi, le cinque squadre, primi
-  piani) e le ridisegna in WebGL con gli stessi shader e la stessa sequenza di passate del telefono (Chromium senza schermo,
+  piani: `close0`..`close4`, `near0`..`near4` più vicini, `fur0`..`fur2` a un metro dal pelo, `bot0` il robot di fronte) e le ridisegna in WebGL con gli stessi shader e la stessa sequenza di passate del telefono (Chromium senza schermo,
   con Playwright); immagini in `build/glview`.
 - `tools/preview/scenes.sh` — schermate veloci in `build/preview`, disegnate da un renderer software (approssimato).
 

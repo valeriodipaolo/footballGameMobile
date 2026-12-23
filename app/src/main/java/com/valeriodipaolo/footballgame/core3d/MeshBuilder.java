@@ -59,6 +59,53 @@ public final class MeshBuilder {
         }
     }
 
+    /** Deformazione di un vertice: riceve la posizione {x, y, z} e la cambia sul posto. */
+    public interface Warp { void at(float[] p); }
+
+    /** Deforma l'ultimo pezzo (da mark in poi) e ne ricalcola le normali morbide dalla forma nuova. */
+    public void warp(int mark, Warp w) {
+        float[] p = new float[3];
+        for (int i = mark; i < n; i += Mesh.STRIDE) {
+            p[0] = d[i]; p[1] = d[i + 1]; p[2] = d[i + 2];
+            w.at(p);
+            d[i] = p[0]; d[i + 1] = p[1]; d[i + 2] = p[2];
+        }
+        smoothNormals(mark);
+    }
+
+    /**
+     * Normali morbide ricalcolate dalla forma: ogni faccia aggiunge la sua normale (pesata con l'area) ai vertici che stanno nello
+     * stesso punto, rivolta come le normali di prima (le facce non hanno un giro fisso dei vertici).
+     */
+    public void smoothNormals(int mark) {
+        java.util.HashMap<Long, float[]> acc = new java.util.HashMap<>();
+        for (int i = mark; i + 3 * Mesh.STRIDE <= n; i += 3 * Mesh.STRIDE) {
+            int a = i, b = i + Mesh.STRIDE, c = i + 2 * Mesh.STRIDE;
+            float ux = d[b] - d[a], uy = d[b + 1] - d[a + 1], uz = d[b + 2] - d[a + 2];
+            float vx = d[c] - d[a], vy = d[c + 1] - d[a + 1], vz = d[c + 2] - d[a + 2];
+            float nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+            float o = 0;
+            for (int k = a; k <= c; k += Mesh.STRIDE) o += nx * d[k + 3] + ny * d[k + 4] + nz * d[k + 5];
+            if (o < 0) { nx = -nx; ny = -ny; nz = -nz; }
+            for (int k = a; k <= c; k += Mesh.STRIDE) {
+                float[] s = acc.computeIfAbsent(key(k), q -> new float[3]);
+                s[0] += nx; s[1] += ny; s[2] += nz;
+            }
+        }
+        for (int i = mark; i < n; i += Mesh.STRIDE) {
+            float[] s = acc.get(key(i));
+            if (s == null) continue;
+            float l = (float) Math.sqrt(s[0] * s[0] + s[1] * s[1] + s[2] * s[2]);
+            if (l < 1e-12f) continue;
+            d[i + 3] = s[0] / l; d[i + 4] = s[1] / l; d[i + 5] = s[2] / l;
+        }
+    }
+
+    private long key(int i) {
+        long x = Math.round(d[i] * 1e4) + (1 << 17), y = Math.round(d[i + 1] * 1e4) + (1 << 17), z = Math.round(d[i + 2] * 1e4) + (1 << 17);
+        return (x << 36) | (y << 18) | z;
+    }
+
     /**
      * Scurisce le conche e schiarisce le gobbe di un oggetto tondeggiante attorno all'origine (occlusione finta):
      * il colore di ogni vertice va da lo (più vicino al centro della media) a hi (più sporgente).

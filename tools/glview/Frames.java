@@ -72,8 +72,11 @@ public class Frames {
                 m.soccer.autopilot = true;
                 play(m, scene, g, 5f);
                 dump(m, scene, g, out, name, null, true);
-            } else if (name.startsWith("close")) {                    // primo piano: un robot e un avversario al calcio d'inizio
-                int f = name.charAt(5) - '0';
+            } else if (name.startsWith("close") || name.startsWith("near") || name.startsWith("fur") || name.startsWith("bot")) {   // primo piano: un robot e un avversario
+                boolean near = name.startsWith("near");                // near: ancora più vicino, per i materiali dei giocatori
+                boolean fur = name.startsWith("fur");                  // fur: a un metro dall'avversario, per vedere il pelo
+                boolean bot = name.startsWith("bot");                  // bot: a un metro e mezzo dal robot, di tre quarti davanti
+                int f = name.charAt(near || bot ? 3 + (near ? 1 : 0) : fur ? 3 : 5) - '0';
                 m.start(0, f);
                 play(m, scene, g, 0.3f);
                 Soccer s = m.soccer;
@@ -81,7 +84,7 @@ public class Frames {
                 k.x = r.x + 1.3f; k.z = r.z + 1.7f; k.yaw = (float) Math.PI;    // l'avversario davanti al robot, a un passo
                 scene.render(s, g, W / (float) H);
                 float cx = (r.x + k.x) * 0.5f, cz = (r.z + k.z) * 0.5f;
-                scene.fixedCam = new float[] {cx + 3.2f, 1.6f, cz - 4.5f, cx, 0.6f, cz};
+                scene.fixedCam = bot ? new float[] {r.x - 1.0f, 1.05f, r.z + 1.25f, r.x, 0.62f, r.z} : fur ? new float[] {k.x + 0.9f, 0.8f, k.z - 0.7f, k.x, 0.55f, k.z} : near ? new float[] {cx + 1.5f, 0.95f, cz - 2.1f, cx, 0.5f, cz} : new float[] {cx + 3.2f, 1.6f, cz - 4.5f, cx, 0.6f, cz};
                 dump(m, scene, g, out, name, null, false);
             } else System.out.println("scena sconosciuta: " + name);
         }

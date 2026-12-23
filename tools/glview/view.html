@@ -93,7 +93,7 @@
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
   const texOf = {};
   for (const m of F.meshes) if (m.tex >= 0 && !(m.tex in texOf)) texOf[m.tex] = await texture(m.tex);
-  for (const i of [F.sky, F.noise]) if (!(i in texOf)) texOf[i] = await texture(i);
+  for (const i of [F.sky, F.noise, F.strands]) if (!(i in texOf)) texOf[i] = await texture(i);
 
   // vertici
   const buffers = F.meshes.map((m) => {
@@ -101,6 +101,19 @@
     gl.bufferData(gl.ARRAY_BUFFER, BIN.subarray(m.off, m.off + m.count * STRIDE), gl.STATIC_DRAW);
     return b;
   });
+  // strati del pelo (GlRenderer.shellBuffer): N copie dei vertici col numero dello strato al posto del vento
+  const shellBufs = {};
+  function shellBuffer(i) {
+    if (shellBufs[i]) return shellBufs[i];
+    const m = F.meshes[i], n = m.count * STRIDE, N = F.furShells, src = BIN.subarray(m.off, m.off + n), all = new Float32Array(n * N);
+    for (let s = 1; s <= N; s++) { all.set(src, (s - 1) * n); for (let k = 11; k < n; k += STRIDE) all[(s - 1) * n + k] = s / N; }
+    const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, all, gl.STATIC_DRAW);
+    return shellBufs[i] = b;
+  }
+  function furShells(d, level) {                       // GlShaders.furShells
+    const k = d < 4 ? 6 : d < 8 ? 4 : d < 16 ? 2 : d < 28 ? 1 : 0;
+    return level >= 2 ? k : level === 1 ? Math.floor((k + 1) / 2) : 0;
+  }
 
   // superfici su cui disegnare (come GlRenderer.target)
   function target(w, h, depth, filter) {
@@ -186,6 +199,8 @@
   gl.uniform1i(U(P, 'uEnv'), 2); gl.uniform1i(U(P, 'uNoise'), 3);
   gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, texOf[F.sky]);
   gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, texOf[F.noise]);
+  gl.uniform1i(U(P, 'uStrand'), 4); gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, texOf[F.strands]);
+  gl.uniform2f(U(P, 'uShell'), 0, 0); gl.uniform4f(U(P, 'uShellF'), 0, 0, 0, 1);
   gl.uniform3f(U(P, 'uFogColor'), F.fog[0], F.fog[1], F.fog[2]);
   gl.uniform3f(U(P, 'uGrade'), F.grade[0], F.grade[1], F.grade[2]);
   gl.uniform1f(U(P, 'uTime'), F.time);
@@ -213,6 +228,7 @@
     gl.uniform1f(U(P, 'uCut'), m.cut ? 1 : 0);
     gl.uniform2f(U(P, 'uSpec'), m.spec, m.shine);
     gl.uniform1f(U(P, 'uFuzz'), m.fuzz);
+    gl.uniform1f(U(P, 'uCoat'), m.coat || 0);
     if (fog) gl.uniform3f(U(P, 'uFog'), F.fog[3], 1 / (F.fog[4] - F.fog[3]), F.fog[5]); else gl.uniform3f(U(P, 'uFog'), 0, 0, 0);
     gl.drawArrays(gl.TRIANGLES, 0, m.count);
   }
@@ -230,9 +246,27 @@
       const model = new Float32Array(o.model);
       gl.uniformMatrix4fv(U(P, 'uLightMVP'), false, mul(light, model));
       const a2c = ms && m.cut && pass === 0;
+      let shells = 0;
+      if (m.fur && m.fur[0] > 0 && pass === 0) shells = furShells(Math.hypot(o.model[12] - ex, o.model[13] - ey, o.model[14] - ez), F.furLevel);
+      gl.uniform4f(U(P, 'uShellF'), 0, 0, 0, shells > 0 ? 0.76 : 1);
       if (a2c) gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
       submit(o.m, mul(vp, model), model, o.c[0], o.c[1], o.c[2], o.c[3], o.c[4], m.fog);
       if (a2c) gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+      if (shells > 0) {                                // GlRenderer.drawShells
+        gl.bindBuffer(gl.ARRAY_BUFFER, shellBuffer(o.m));
+        gl.vertexAttribPointer(0, 3, gl.FLOAT, false, STRIDE * 4, 0);
+        gl.vertexAttribPointer(1, 3, gl.FLOAT, false, STRIDE * 4, 12);
+        gl.vertexAttribPointer(2, 2, gl.FLOAT, false, STRIDE * 4, 24);
+        gl.vertexAttribPointer(3, 3, gl.FLOAT, false, STRIDE * 4, 32);
+        gl.vertexAttribPointer(4, 1, gl.FLOAT, false, STRIDE * 4, 44);
+        gl.uniform2f(U(P, 'uShell'), m.fur[0], F.furShells / shells);
+        gl.uniform3f(U(P, 'uFlow'), m.fur[3], m.fur[4], m.fur[5]);
+        gl.uniform4f(U(P, 'uShellF'), m.fur[1], m.fur[2], 1, 1);
+        if (ms) gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+        gl.drawArrays(gl.TRIANGLES, 0, m.count * shells);
+        if (ms) gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+        gl.uniform2f(U(P, 'uShell'), 0, 0); gl.uniform4f(U(P, 'uShellF'), 0, 0, 0, 1);
+      }
     }
   }
   gl.disable(gl.BLEND); gl.depthMask(true);

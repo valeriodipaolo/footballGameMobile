@@ -14,7 +14,9 @@ public final class Img {
     public static final int BTN_C = 17;
     // grafica realistica: rumore per variare prato e sabbia, maglia di rete con la trasparenza, ombra di contatto morbida
     public static final int FX_NOISE = 18, FX_NET = 19, FX_BLOB = 20;
-    public static final int COUNT = 21;
+    // fili della pelliccia a strati (tools/gen_materials.py)
+    public static final int FX_STRANDS = 21;
+    public static final int COUNT = 22;
 
     public static final String[] NAMES = {
         "gem_3", "coin", "gem_full", "joy_base", "joy_knob", "btn_a", "btn_b",
@@ -22,5 +24,6 @@ public final class Img {
         "foe_fur", "hero_metal", "hero_leather", "r3_cloth", "nm_scarf", "nm_turban",
         "btn_c",
         "fx_noise", "fx_net", "fx_blob",
+        "fx_strands",
     };
 }

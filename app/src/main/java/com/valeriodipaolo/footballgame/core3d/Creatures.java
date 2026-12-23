@@ -18,12 +18,64 @@ final class Creatures {
 
     /** Modello della squadra foe (Foes): i babbuini restano quelli di SoccerModels. */
     static SoccerModels.Monkey build(int foe) {
+        SoccerModels.Monkey m;
         switch (foe) {
-            case Foes.TIGERS: return tiger();
-            case Foes.GORILLAS: return gorilla();
-            case Foes.CYBORGS: return cyborg();
-            case Foes.DRAGONS: return dragon();
-            default: return baboon();
+            case Foes.TIGERS: m = tiger(); furCoat(m, 0.016f, 0.9f); break;            // pelo corto, fitto e liscio
+            case Foes.GORILLAS: m = gorilla(); furCoat(m, 0.034f, 0.7f); break;        // lungo, che ricade
+            case Foes.CYBORGS: m = cyborg(); lacquer(m, 0.45f); break;               // pannelli laccati: riflessi netti
+            case Foes.DRAGONS: m = dragon(); lacquer(m, 0.22f); break;               // squame lucide
+            default: m = baboon(); furCoat(m, 0.028f, 0.6f); break;
+        }
+        dust(m);
+        return m;
+    }
+
+    /** Vernice trasparente (Mesh.coat) su tutti i pezzi del corpo. */
+    private static void lacquer(SoccerModels.Monkey m, float coat) {
+        for (Mesh p : new Mesh[] {m.torso, m.head, m.face, m.upperArm, m.foreArm, m.thigh, m.shank, m.tail[0], m.tail[1], m.tail[2], m.tail[3], m.tail[4]})
+            if (p != null) p.coat = Math.max(p.coat, coat);
+    }
+
+    /**
+     * Pelliccia a strati su tutti i pezzi col pelo (Mesh.fur), pettinata come quella vera: sul corpo verso la coda e un po' in
+     * giù, sulla testa all'indietro, sugli arti verso le zampe, sulla coda verso la punta. lean = quanto si piega il pelo.
+     */
+    private static void furCoat(SoccerModels.Monkey m, float len, float lean) {
+        java.util.IdentityHashMap<Mesh, Boolean> done = new java.util.IdentityHashMap<>();
+        Mesh[] parts = {m.torso, m.head, m.upperArm, m.foreArm, m.thigh, m.shank, m.tail[0], m.tail[1], m.tail[2], m.tail[3], m.tail[4]};
+        for (int i = 0; i < parts.length; i++) {
+            Mesh p = parts[i];
+            if (p == null || p.fuzz < 0.5f || done.containsKey(p)) continue;
+            done.put(p, true);
+            if (i == 0) p.fur(len, 0f, -0.35f * lean, -0.94f * lean);
+            else if (i == 1) p.fur(len * 0.8f, 0f, -0.2f * lean, -0.98f * lean);
+            else if (i < 6) p.fur(len * 0.85f, 0f, -lean, 0f);
+            else p.fur(len, 0f, 0f, -lean);
+        }
+    }
+
+    /**
+     * Terra della savana sulle zampe: le estremità degli arti che toccano il prato (in fondo ad avambraccio e gamba) prendono un
+     * velo di polvere chiara, più fitto vicino a terra.
+     */
+    private static void dust(SoccerModels.Monkey m) {
+        for (Mesh p : new Mesh[] {m.foreArm, m.shank}) if (p != null) dustEnd(p, 0.09f, 0.5f);
+    }
+
+    /** Polvere sui vertici a meno di span dal punto più basso della mesh (nelle sue coordinate: gli arti pendono verso -y). */
+    static void dustEnd(Mesh p, float span, float amount) {
+        float[] v = p.v;
+        float y0 = Float.MAX_VALUE;
+        for (int i = 0; i < p.count * Mesh.STRIDE; i += Mesh.STRIDE) y0 = Math.min(y0, v[i + 1]);
+        for (int i = 0; i < p.count * Mesh.STRIDE; i += Mesh.STRIDE) {
+            float k = 1f - (v[i + 1] - y0) / span;
+            if (k <= 0f) continue;
+            float h = (float) Math.sin(v[i] * 431.7f + v[i + 1] * 297.1f + v[i + 2] * 353.9f) * 43758.55f;
+            h -= (float) Math.floor(h);
+            k = k * k * amount * (0.6f + 0.6f * h);
+            v[i + 8] += (0.62f - v[i + 8]) * k;
+            v[i + 9] += (0.54f - v[i + 9]) * k;
+            v[i + 10] += (0.43f - v[i + 10]) * k;
         }
     }
 
@@ -181,12 +233,14 @@ final class Creatures {
     }
 
     private static Mesh eyesMesh(MeshBuilder b) {
-        return SoccerModels.plain(b, 1.1f, 90f);
+        Mesh m = SoccerModels.plain(b, 1.1f, 90f);
+        m.coat = 1f;                                           // occhi bagnati: il cielo ci si specchia
+        return m;
     }
 
     // ------------------------------------------------------------------ babbuino
 
-    private static final float[] B_OLIVE = rgb(118, 108, 70), B_DARK = rgb(78, 70, 46), B_BELLY = rgb(150, 140, 104), B_GOLD = rgb(168, 150, 96),
+    private static final float[] B_OLIVE = rgb(122, 112, 80), B_DARK = rgb(78, 72, 52), B_BELLY = rgb(158, 148, 118), B_GOLD = rgb(166, 148, 100),
             B_SKIN = rgb(66, 60, 60), B_NOSE = rgb(36, 32, 33), B_PAD = rgb(150, 112, 112), B_HAND = rgb(44, 40, 38);
 
     /**
@@ -385,8 +439,8 @@ final class Creatures {
 
     // ------------------------------------------------------------------ gorilla
 
-    private static final float[] G_BLACK = rgb(26, 25, 28), G_SILVER = rgb(150, 150, 156), G_SKIN = rgb(36, 33, 34), G_GREY = rgb(52, 50, 54),
-            G_BROWN = rgb(54, 40, 32);
+    private static final float[] G_BLACK = rgb(38, 35, 35), G_SILVER = rgb(156, 154, 156), G_SKIN = rgb(36, 33, 34), G_GREY = rgb(66, 62, 62),
+            G_BROWN = rgb(70, 52, 40);
 
     /** Pelliccia del gorilla: nera (un po' bruna sulla testa), con la sella argentata sulla schiena. */
     private static FoeModels.Paint gorillaCoat(final boolean saddle, final boolean crown) {

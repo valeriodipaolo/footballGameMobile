@@ -12,10 +12,22 @@ public final class GlShaders {
 
     static final String HP = "#ifdef GL_FRAGMENT_PRECISION_HIGH\n#define HP highp\n#else\n#define HP mediump\n#endif\n";
 
-    /** Fili d'erba e foglie che ondeggiano (uguale nella scena e nelle ombre). */
+    /** Strati della pelliccia preparati sulla scheda grafica (il pelo vicino alla camera li usa tutti, lontano meno). */
+    public static final int FUR_SHELLS = 6;
+
+    /**
+     * Quanti strati di pelo disegnare a questa distanza dalla camera (metri); level 2 = tutti, 1 = la metà (telefono lento),
+     * 0 = niente. Lo stesso calcolo è in tools/glview/view.html.
+     */
+    public static int furShells(float dist, int level) {
+        int k = dist < 4f ? 6 : dist < 8f ? 4 : dist < 16f ? 2 : dist < 28f ? 1 : 0;
+        return level >= 2 ? k : level == 1 ? (k + 1) / 2 : 0;
+    }
+
+    /** Fili d'erba e foglie che ondeggiano (uguale nella scena e nelle ombre); swa è il peso del vento. */
     static final String SWAY =
             "  float gust = 0.55 + 0.45 * sin(uTime * 0.45 + aPos.z * 0.11);\n"   // raffiche che corrono lungo il corridoio
-            + "  float sw = aSway * gust;\n"
+            + "  float sw = swa * gust;\n"
             + "  p.x += sw * 0.16 * (sin(uTime * 1.9 + aPos.z * 0.8 + aPos.x * 0.5) * 0.5 + 0.8);\n"
             + "  p.z += sw * 0.06 * cos(uTime * 1.4 + aPos.x * 0.7);\n";
 
@@ -38,8 +50,17 @@ public final class GlShaders {
             + "varying float vFog;\n"
             + "uniform mat4 uLightMVP;\n"
             + "varying highp vec3 vSh;\n"
+            // pelliccia a strati: lo stesso corpo ridisegnato più volte, gonfiato lungo la normale (aSway = numero dello strato);
+            // lunghezza del pelo, scala dello strato (0 = non è uno strato), verso dove è pettinato (si piega in punta)
+            + "uniform mediump vec2 uShell;\n"
+            + "uniform mediump vec3 uFlow;\n"
+            + "varying float vShell;\n"
             + "void main() {\n"
             + "  vec3 p = aPos;\n"
+            + "  float hs = aSway * uShell.y;\n"
+            + "  float swa = uShell.y > 0.0 ? 0.0 : aSway;\n"
+            + "  p += (aNormal * hs + uFlow * (hs * hs)) * uShell.x;\n"
+            + "  vShell = hs;\n"
             + SWAY
             + "  vec4 w = uModel * vec4(p, 1.0);\n"
             + "  vW = w.xyz;\n"
@@ -81,6 +102,10 @@ public final class GlShaders {
             + "uniform float uEmissive;\n"
             + "uniform float uAlpha;\n"
             + "uniform vec3 uGrade;\n"
+            + "uniform sampler2D uStrand;\n"               // fili del pelo (Img.FX_STRANDS)
+            + "uniform mediump vec4 uShellF;\n"            // fili per unità di texture (u, v), 1 = strato di pelo, luce sulla pelle sotto
+            + "varying float vShell;\n"
+            + "uniform float uCoat;\n"                     // vernice trasparente: riflesso netto
             + "varying vec3 vCol;\n"
             + "varying vec3 vN;\n"
             + "varying float vFog;\n"
@@ -144,7 +169,17 @@ public final class GlShaders {
             + "    if (uA2C > 0.5) { a = clamp((t.a - 0.32) * 3.2, 0.0, 1.0); if (a < 0.02) discard; }\n"
             + "    else if (t.a < 0.45) discard;\n"
             + "  }\n"
+            // strato di pelo: resta solo dove passa un filo abbastanza lungo (i fili si assottigliano salendo)
+            + "  float furK = uShellF.w;\n"
+            + "  if (uShellF.z > 0.5) {\n"
+            + "    vec3 st = texture2D(uStrand, vUV * uShellF.xy).rgb;\n"
+            + "    float cov = st.r - vShell;\n"
+            + "    if (uA2C > 0.5) { a = clamp(cov * 14.0 + 0.35, 0.0, 1.0); if (a < 0.02) discard; }\n"
+            + "    else if (cov < 0.0) discard;\n"
+            + "    furK = (0.82 + 0.36 * st.g) * mix(0.74, 1.1, vShell);\n"   // radici in ombra, punte schiarite dal sole
+            + "  }\n"
             + "  vec3 n = normalize(vN);\n"
+            + "  vec3 ng = n;\n"
             + "  vec3 v = normalize(uEye - vW);\n"
             + "  vec3 tex = t.a > 0.001 ? t.rgb / t.a : t.rgb;\n"
             + "  vec3 srgb = min(tex * vCol, vec3(1.0));\n"
@@ -175,7 +210,7 @@ public final class GlShaders {
             + "  if (uFuzz > 0.0) {\n"                         // pelo: ciocche che spezzano la superficie liscia, fili più contrastati
             + "    n = normalize(n + (texture2D(uNoise, vUV * vec2(5.0, 2.5)).rgb - 0.5) * 0.7 * uFuzz);\n"
             + "    strand = clamp(dot(tex, vec3(0.333)) * 1.25, 0.0, 1.4);\n"
-            + "    srgb = min(vCol * mix(tex, vec3(pow(strand, 1.8)), 0.6 * uFuzz), vec3(1.0));\n"
+            + "    srgb = min(vCol * mix(tex, vec3(pow(strand, 1.8)), 0.6 * uFuzz), vec3(1.0)) * furK;\n"
             + "    shine = min(shine, 4.0);\n"
             + "  }\n"
             + "  vec3 alb = srgb * srgb;\n"
@@ -211,6 +246,17 @@ public final class GlShaders {
             + "  c += SUN * fs * (a2 / (dd * dd) * vis * lit * 0.85) * strand * strand;\n"
             + "  vec3 fe = f0 + (max(vec3(1.0 - rough), f0) - f0) * pow(1.0 - nv, 5.0);\n"
             + "  if (uKind < 0.5) c += envColor(reflect(-v, n), rough) * fe * ao * (1.0 - uFuzz * 0.7);\n"
+            // vernice trasparente (smalto, vetro, pallone): un secondo riflesso quasi a specchio sopra il colore, con il suo Fresnel
+            + "  if (uCoat > 0.0) {\n"
+            + "    float nvc = max(dot(ng, v), 0.001);\n"
+            + "    float fc = (0.04 + 0.96 * pow(1.0 - nvc, 5.0)) * uCoat;\n"
+            + "    c = c * (1.0 - fc) + envColor(reflect(-v, ng), 0.05) * fc * ao;\n"
+            + "    HP vec3 hc = normalize(L + v);\n"            // il sole: GGX stretto (a2 = 0,0005), in precisione alta
+            + "    HP float nhc = max(dot(ng, hc), 0.0);\n"
+            + "    HP float dc = 1.0 - nhc * nhc * 0.9995;\n"
+            + "    HP float gc = min(0.0005 / (dc * dc), 1500.0);\n"
+            + "    c += SUN * (fc * gc * 0.25 / max(nvc, 0.1) * sh * step(0.0, nl0));\n"
+            + "  }\n"
             + "  vec3 fogc = uFogColor * uFogColor;\n"
             + "  c = mix(c, fogc, vFog);\n"
             + "  c = (c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14);\n"
@@ -230,6 +276,7 @@ public final class GlShaders {
             + "varying vec2 vUV;\n"
             + "void main() {\n"
             + "  vec3 p = aPos;\n"
+            + "  float swa = aSway;\n"
             + SWAY
             + "  vUV = aUV;\n"
             + "  gl_Position = uMVP * vec4(p, 1.0);\n"

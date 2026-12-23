@@ -265,15 +265,17 @@ public final class HeroModel {
     private static Mesh[] buildRobe() {
         MeshBuilder b = new MeshBuilder(), rb = new MeshBuilder();
         final float[] white = rgb(206, 200, 186), shade = rgb(140, 138, 136), gold = rgb(150, 116, 50), blue = rgb(62, 92, 132), dust = rgb(170, 150, 120);
-        float[] ys = {0.300f, 0.318f, 0.336f, 0.40f, 0.485f, 0.56f, 0.66f, 0.76f, 0.83f, 0.875f};
-        float[] rx = {0.262f, 0.260f, 0.256f, 0.232f, 0.186f, 0.212f, 0.238f, 0.246f, 0.205f, 0.120f};
-        float[] rz = {0.236f, 0.234f, 0.230f, 0.206f, 0.160f, 0.178f, 0.196f, 0.192f, 0.165f, 0.110f};
+        // sezioni doppie ai bordi delle bande dell'orlo: i colori stanno sui vertici, così le bande restano nette
+        float[] ys = {0.300f, 0.315f, 0.319f, 0.333f, 0.339f, 0.40f, 0.485f, 0.56f, 0.66f, 0.76f, 0.83f, 0.875f};
+        float[] rx = {0.262f, 0.2602f, 0.2598f, 0.2565f, 0.2555f, 0.232f, 0.186f, 0.212f, 0.238f, 0.246f, 0.205f, 0.120f};
+        float[] rz = {0.236f, 0.2342f, 0.2338f, 0.2305f, 0.2295f, 0.206f, 0.160f, 0.178f, 0.196f, 0.192f, 0.165f, 0.110f};
         float[][] c = new float[ys.length][];
         for (int i = 0; i < ys.length; i++) c[i] = new float[] {0, ys[i], 0};
-        FoeModels.loft(b, c, rx, rz, 0, 0, 1, 28, 1f, new FoeModels.Paint() {
+        int robeMark = b.mark();
+        FoeModels.loft(b, c, rx, rz, 0, 0, 1, 56, 1f, new FoeModels.Paint() {
             @Override void col(float t, float a, float x, float y, float z, float[] o) {
                 if (y < 0.317f) { o[0] = gold[0]; o[1] = gold[1]; o[2] = gold[2]; return; }
-                if (y < 0.337f) { o[0] = blue[0]; o[1] = blue[1]; o[2] = blue[2]; return; }
+                if (y < 0.336f) { o[0] = blue[0]; o[1] = blue[1]; o[2] = blue[2]; return; }
                 float pleat = 0.5f + 0.5f * (float) Math.cos(a * 10f);
                 float k = (1f - FoeModels.sm((y - 0.34f) / 0.16f)) * (1f - pleat) * 0.75f;
                 k = Math.max(k, 0.55f * (1f - FoeModels.sm(Math.abs(y - 0.485f) / 0.06f)));          // ombra dove la cintura stringe
@@ -282,6 +284,16 @@ public final class HeroModel {
                 o[0] += (dust[0] - o[0]) * d; o[1] += (dust[1] - o[1]) * d; o[2] += (dust[2] - o[2]) * d;
             }
         }, 4f, 6f);
+        // pieghe vere della stoffa: la gonna si apre in dieci pieghe che si allargano verso l'orlo (nelle conche il colore è già più
+        // scuro), sul busto qualche grinza morbida che scende dalle spalle e si raccoglie sotto la cintura
+        b.warp(robeMark, p -> {
+            float a = (float) Math.atan2(p[2], -p[0]), y = p[1];
+            float skirt = 1f - FoeModels.sm((y - 0.32f) / 0.17f);
+            float chest = FoeModels.sm((y - 0.5f) / 0.08f) * (1f - FoeModels.sm((y - 0.8f) / 0.06f));
+            float k = 0.05f * skirt * (float) Math.cos(a * 10f + 0.35f * (float) Math.sin(a * 3f + y * 9f))
+                    + 0.012f * chest * (float) Math.sin(a * 7f + y * 23f) * (float) Math.sin(a * 2f - 1.1f);
+            p[0] *= 1f + k; p[2] *= 1f + k;
+        });
         // colletto arrotolato attorno al collo
         float[][] cc = {{0, 0.855f, 0}, {0, 0.875f, 0}, {0, 0.905f, 0}, {0, 0.93f, 0}, {0, 0.94f, 0}};
         FoeModels.loft(b, cc, new float[] {0.13f, 0.168f, 0.172f, 0.14f, 0.08f}, new float[] {0.12f, 0.152f, 0.156f, 0.126f, 0.075f}, 0, 0, 1, 16, 1f,
@@ -305,6 +317,7 @@ public final class HeroModel {
         disc(rb, 0.231f, 0.905f, -0.335f, 1, 0, 0, 0.062f, 10, blanketLt, blanket);
         Mesh m = b.build(Img.R3_CLOTH, false, true), roll = rb.build(Img.R3_CLOTH, false, true);
         m.spec = 0.03f; m.shine = 8f;
+        m.fuzz = 0.12f;                                        // lino: la luce avvolge le pieghe e i bordi hanno un velo chiaro
         roll.spec = 0.03f; roll.shine = 8f;
         return new Mesh[] {m, roll};
     }
@@ -331,6 +344,36 @@ public final class HeroModel {
                 FoeModels.mix(shellLo, shell, FoeModels.sm((y - hy(0.84f)) / 0.14f), o);
             }
         }, 4f, 2f);
+        // giunture fra i pannelli del casco (un anello sopra la visiera e due che scendono dietro) e le viti che li tengono
+        {
+            final float cy = hy(1.08f), ex = 0.33f * HS, ey = 0.25f * HS, ez = 0.29f * HS, ringY = 0.62f;
+            float sr = (float) Math.sqrt(1f - ringY * ringY);
+            float[][] ring = new float[49][];
+            float[] rr = new float[49];
+            for (int i = 0; i <= 48; i++) {
+                float th = 2 * PI * i / 48f;
+                ring[i] = new float[] {ex * sr * (float) Math.sin(th) * 1.004f, cy + ey * ringY, ez * sr * (float) Math.cos(th) * 1.004f};
+                rr[i] = 0.0032f;
+            }
+            FoeModels.tube(mt, ring, rr, 5, FoeModels.flat(dark));
+            for (int sd = -1; sd <= 1; sd += 2) {
+                float[][] back = new float[17][];
+                float[] br = new float[17];
+                for (int i = 0; i <= 16; i++) {
+                    float yy = ringY - (ringY + 0.82f) * i / 16f, sx = 0.32f * sd;
+                    float rest = (float) Math.sqrt(Math.max(0f, 1f - yy * yy - sx * sx));
+                    back[i] = new float[] {ex * sx * 1.004f, cy + ey * yy, -ez * rest * 1.004f};
+                    br[i] = 0.003f;
+                }
+                FoeModels.tube(mt, back, br, 5, FoeModels.flat(dark));
+            }
+            for (int i = 0; i < 6; i++) {
+                float th = 2 * PI * (i + 0.5f) / 6f;
+                float yy = ringY - 0.09f, sr2 = (float) Math.sqrt(1f - yy * yy);
+                float x = ex * sr2 * (float) Math.sin(th), z = ez * sr2 * (float) Math.cos(th);
+                FoeModels.ball(mt, x * 1.01f, cy + ey * yy, z * 1.01f, 0.0075f, 0.0075f, 0.0075f, steel);
+            }
+        }
         gl.colorf(0.035f, 0.045f, 0.07f);
         gl.ellipsoid(0, hy(1.07f), 0.13f * HS, 0.25f * HS, 0.13f * HS, 0.2f * HS, 24, 12);   // visiera di vetro scuro
         for (int sd = -1; sd <= 1; sd += 2) {                                                // auricolari
@@ -379,13 +422,13 @@ public final class HeroModel {
         pgl.box(-0.262f, 0.455f, -0.4f, 0.05f, 0.014f, 0.05f);
         FoeModels.tube(pmt, -0.262f, 0.54f, -0.4f, -0.25f, 0.62f, -0.38f, 0.006f, 0.006f, 4, FoeModels.flat(steel));
         Mesh metal = mt.build(Img.HERO_METAL, false, true), hideM = lt.build(Img.HERO_LEATHER, false, true), gloss = gl.build(-1, false, true);
-        metal.spec = 0.5f; metal.shine = 46f;
-        hideM.spec = 0.10f; hideM.shine = 14f;
-        gloss.spec = 1.0f; gloss.shine = 90f;
+        metal.spec = 0.5f; metal.shine = 46f; metal.coat = 0.8f;              // smalto del casco
+        hideM.spec = 0.10f; hideM.shine = 14f; hideM.coat = 0.1f;
+        gloss.spec = 1.0f; gloss.shine = 90f; gloss.coat = 1f;                // visiera di vetro
         Mesh pMetal = pmt.build(Img.HERO_METAL, false, true), pHide = plt.build(Img.HERO_LEATHER, false, true), pGloss = pgl.build(-1, false, true);
-        pMetal.spec = 0.5f; pMetal.shine = 46f;
-        pHide.spec = 0.10f; pHide.shine = 14f;
-        pGloss.spec = 1.0f; pGloss.shine = 90f;
+        pMetal.spec = 0.5f; pMetal.shine = 46f; pMetal.coat = 0.6f;
+        pHide.spec = 0.10f; pHide.shine = 14f; pHide.coat = 0.1f;
+        pGloss.spec = 1.0f; pGloss.shine = 90f; pGloss.coat = 1f;
         return new Mesh[] {metal, hideM, gloss, pMetal, pHide, pGloss};
     }
 
@@ -430,8 +473,8 @@ public final class HeroModel {
         FoeModels.tube(mt, 0.04f, -0.34f, 0.01f, 0.058f, -0.375f, 0.03f, 0.013f, 0.01f, 6, FoeModels.flat(hand));
         Mesh cloth = b.build(Img.R3_CLOTH, false, true), cuff = mu.build(Img.HERO_METAL, false, true), metal = mt.build(Img.HERO_METAL, false, true);
         cloth.spec = 0.03f; cloth.shine = 8f;
-        cuff.spec = 0.5f; cuff.shine = 46f;
-        metal.spec = 0.5f; metal.shine = 46f;
+        cuff.spec = 0.5f; cuff.shine = 46f; cuff.coat = 0.6f;
+        metal.spec = 0.5f; metal.shine = 46f; metal.coat = 0.5f;              // acciaio verniciato satinato
         return new Mesh[] {cloth, cuff, metal};
     }
 
@@ -456,9 +499,10 @@ public final class HeroModel {
         b.colorf(sole[0], sole[1], sole[2]);
         b.roundBox(0, -0.362f, 0.05f, 0.15f, 0.03f, 0.262f, 0.014f);
         Mesh metal = mt.build(Img.HERO_METAL, false, true), lower = ms.build(Img.HERO_METAL, false, true), boot = b.build(Img.HERO_LEATHER, false, true);
-        metal.spec = 0.5f; metal.shine = 46f;
-        lower.spec = 0.5f; lower.shine = 46f;
-        boot.spec = 0.14f; boot.shine = 18f;
+        metal.spec = 0.5f; metal.shine = 46f; metal.coat = 0.5f;
+        lower.spec = 0.5f; lower.shine = 46f; lower.coat = 0.5f;
+        boot.spec = 0.14f; boot.shine = 18f; boot.coat = 0.15f;              // cuoio ingrassato
+        Creatures.dustEnd(boot, 0.07f, 0.55f);                               // polvere della savana sugli stivali
         return new Mesh[] {metal, lower, boot};
     }
 

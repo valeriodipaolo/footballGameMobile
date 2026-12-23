@@ -113,7 +113,9 @@ final class SoccerModels {
             else b.colorf(0.96f, 0.96f, 0.95f);
             for (float[] p : q) b.vert(p[0] * r, p[1] * r, p[2] * r, p[0], p[1], p[2], 0.5f, 0.5f);
         }
-        return plain(b, 0.55f, 40f);
+        Mesh m = plain(b, 0.55f, 40f);
+        m.coat = 0.7f;                                         // cuoio sintetico verniciato: riflette il cielo
+        return m;
     }
 
     private static void norm(float[] q) {

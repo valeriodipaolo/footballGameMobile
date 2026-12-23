@@ -43,7 +43,10 @@ final class GlRenderer implements GLSurfaceView.Renderer, Gfx3D {
     private final float[] light = new float[16], lmvp = new float[16];
     private float fogR, fogG, fogB, gradeR = 1, gradeG = 1, gradeB = 1, time;
     private int uMVP, uModel, uTint, uAlpha, uEmissive, uFog, uFogColor, uOpaque, uCut, uTex, uSpec, uFuzz;
-    private int uEye, uEyeV, uKind, uMetal, uA2C, uField, uEnv, uNoise;
+    private int uEye, uEyeV, uKind, uMetal, uA2C, uField, uEnv, uNoise, uShell, uShellF, uStrand, uCoat, uFlow;
+    /** Pelliccia a strati: 2 = tutti gli strati, 1 = la metà, 0 = niente (si scende se il telefono non regge). */
+    private int furLevel = 2;
+    private float slowClock;
     private float eyeX, eyeY, eyeZ;
     private final int[] textures = new int[Img.COUNT];
     private final float[] view = new float[16], vp = new float[16], mvp = new float[16], ident = Mat4.identity();
@@ -107,6 +110,14 @@ final class GlRenderer implements GLSurfaceView.Renderer, Gfx3D {
                 noMsaa = true;
                 sizeW = sizeH = 0;
                 makeTargets(screenW, screenH);
+            }
+        } else if (noMsaa && furLevel > 0 && dt > 0f && dt < 0.5f) {   // ancora lento senza antialiasing: meno strati di pelo
+            slowClock += dt;
+            frameAvg += (dt - frameAvg) * Math.min(1f, dt * 1.5f);
+            if (slowClock > 6f && frameAvg > 1f / 45f) {
+                furLevel--;
+                slowClock = 0f;
+                frameAvg = 1f / 60f;
             }
         }
         if (program == 0) {
@@ -265,6 +276,11 @@ final class GlRenderer implements GLSurfaceView.Renderer, Gfx3D {
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texture(com.valeriodipaolo.footballgame.core.Img.SKY_ENV));
         GLES20.glActiveTexture(GLES20.GL_TEXTURE3);
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texture(com.valeriodipaolo.footballgame.core.Img.FX_NOISE));
+        GLES20.glUniform1i(uStrand, 4);
+        GLES20.glUniform2f(uShell, 0f, 0f);
+        GLES20.glUniform4f(uShellF, 0f, 0f, 0f, 1f);
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE4);
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texture(com.valeriodipaolo.footballgame.core.Img.FX_STRANDS));
         GLES20.glUniform3f(uFogColor, fogR, fogG, fogB);
         GLES20.glUniform3f(uGrade, gradeR, gradeG, gradeB);
         GLES20.glUniform1f(uTime, time);
@@ -298,9 +314,16 @@ final class GlRenderer implements GLSurfaceView.Renderer, Gfx3D {
                 Mat4.mul(lmvp, light, o.model);
                 GLES20.glUniformMatrix4fv(uLightMVP, 1, false, lmvp, 0);
                 boolean a2c = ms && m.cutout && pass == 0;
+                int shells = 0;
+                if (m.furLen > 0f && pass == 0) {
+                    float dx = o.model[12] - eyeX, dy = o.model[13] - eyeY, dz = o.model[14] - eyeZ;
+                    shells = GlShaders.furShells((float) Math.sqrt(dx * dx + dy * dy + dz * dz), furLevel);
+                }
+                GLES20.glUniform4f(uShellF, 0f, 0f, 0f, shells > 0 ? 0.76f : 1f);   // sotto il pelo la pelle sta in ombra
                 if (a2c) GLES20.glEnable(GLES20.GL_SAMPLE_ALPHA_TO_COVERAGE);
                 submit(m, mvp, o.model, o.r, o.g, o.b, o.a, o.em, m.fog);
                 if (a2c) GLES20.glDisable(GLES20.GL_SAMPLE_ALPHA_TO_COVERAGE);
+                if (shells > 0) drawShells(m, shells, ms);
             }
         }
         GLES20.glDisable(GLES20.GL_BLEND);
@@ -441,6 +464,49 @@ final class GlRenderer implements GLSurfaceView.Renderer, Gfx3D {
         return id[0];
     }
 
+    /**
+     * Pelliccia a strati: gli strati più vicini alla pelle, già pronti sulla scheda grafica uno dopo l'altro (shellBuffer); i
+     * primi k bastano, allargati in modo che l'ultimo arrivi in punta al pelo. Le uniform della mesh sono quelle appena date.
+     */
+    private void drawShells(Mesh m, int k, boolean ms) {
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, shellBuffer(m));
+        int stride = Mesh.STRIDE * 4;
+        GLES20.glVertexAttribPointer(A_POS, 3, GLES20.GL_FLOAT, false, stride, 0);
+        GLES20.glVertexAttribPointer(A_NORMAL, 3, GLES20.GL_FLOAT, false, stride, 12);
+        GLES20.glVertexAttribPointer(A_UV, 2, GLES20.GL_FLOAT, false, stride, 24);
+        GLES20.glVertexAttribPointer(A_COLOR, 3, GLES20.GL_FLOAT, false, stride, 32);
+        GLES20.glVertexAttribPointer(A_SWAY, 1, GLES20.GL_FLOAT, false, stride, 44);
+        float sc = GlShaders.FUR_SHELLS / (float) k;
+        GLES20.glUniform2f(uShell, m.furLen, sc);
+        GLES20.glUniform3f(uFlow, m.furFlow[0], m.furFlow[1], m.furFlow[2]);
+        GLES20.glUniform4f(uShellF, m.furU, m.furV, 1f, 1f);
+        if (ms) GLES20.glEnable(GLES20.GL_SAMPLE_ALPHA_TO_COVERAGE);
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, m.count * k);
+        if (ms) GLES20.glDisable(GLES20.GL_SAMPLE_ALPHA_TO_COVERAGE);
+        GLES20.glUniform2f(uShell, 0f, 0f);
+        GLES20.glUniform4f(uShellF, 0f, 0f, 0f, 1f);
+    }
+
+    /** Gli strati del pelo: FUR_SHELLS copie dei vertici, ognuna col numero dello strato (da 1/N a 1) al posto del vento. */
+    private int shellBuffer(Mesh m) {
+        if (m.shellHandle instanceof int[] && ((int[]) m.shellHandle)[0] == generation) return ((int[]) m.shellHandle)[1];
+        int n = m.count * Mesh.STRIDE, N = GlShaders.FUR_SHELLS;
+        int[] id = new int[1];
+        GLES20.glGenBuffers(1, id, 0);
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, id[0]);
+        GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, n * 4 * N, null, GLES20.GL_STATIC_DRAW);
+        FloatBuffer fb = dynBuffer(n);
+        for (int s = 1; s <= N; s++) {
+            fb.clear();
+            fb.put(m.v, 0, n);
+            for (int i = 11; i < n; i += Mesh.STRIDE) fb.put(i, s / (float) N);
+            fb.position(0);
+            GLES20.glBufferSubData(GLES20.GL_ARRAY_BUFFER, (s - 1) * n * 4, n * 4, fb);
+        }
+        m.shellHandle = new int[] {generation, id[0]};
+        return id[0];
+    }
+
     private void submit(Mesh m, float[] mvpM, float[] model, float r, float g, float b, float a, float emissive, boolean fog) {
         if (m.count == 0) return;
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, buffer(m));
@@ -463,6 +529,7 @@ final class GlRenderer implements GLSurfaceView.Renderer, Gfx3D {
         GLES20.glUniform1f(uCut, m.cutout ? 1f : 0f);
         GLES20.glUniform2f(uSpec, m.spec, m.shine);
         GLES20.glUniform1f(uFuzz, m.fuzz);
+        GLES20.glUniform1f(uCoat, m.coat);
         if (fog) GLES20.glUniform3f(uFog, fogStart, 1f / (fogEnd - fogStart), fogMax);
         else GLES20.glUniform3f(uFog, 0f, 0f, 0f);
         GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, m.count);
@@ -598,6 +665,11 @@ final class GlRenderer implements GLSurfaceView.Renderer, Gfx3D {
         uNoise = GLES20.glGetUniformLocation(p, "uNoise");
         uSpec = GLES20.glGetUniformLocation(p, "uSpec");
         uFuzz = GLES20.glGetUniformLocation(p, "uFuzz");
+        uShell = GLES20.glGetUniformLocation(p, "uShell");
+        uFlow = GLES20.glGetUniformLocation(p, "uFlow");
+        uShellF = GLES20.glGetUniformLocation(p, "uShellF");
+        uStrand = GLES20.glGetUniformLocation(p, "uStrand");
+        uCoat = GLES20.glGetUniformLocation(p, "uCoat");
         uCut = GLES20.glGetUniformLocation(p, "uCut");
         uAlpha = GLES20.glGetUniformLocation(p, "uAlpha");
         uTint = GLES20.glGetUniformLocation(p, "uTint");

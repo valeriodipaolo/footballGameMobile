@@ -110,7 +110,8 @@ public class GlDump implements Gfx3D {
             w.println("\"lightDir\":" + arr(new float[] {LX, LY, LZ}) + ",\"shadowSize\":" + GlShaders.SHADOW_SIZE + ",\"shadowRadius\":" + num(GlShaders.SHADOW_RADIUS) + ",");
             StringBuilder tn = new StringBuilder("[");
             for (int i = 0; i < Img.COUNT; i++) { if (i > 0) tn.append(','); tn.append(str(Img.NAMES[i])); }
-            w.println("\"textures\":" + tn + "],\"sky\":" + Img.SKY_ENV + ",\"noise\":" + Img.FX_NOISE + ",");
+            w.println("\"textures\":" + tn + "],\"sky\":" + Img.SKY_ENV + ",\"noise\":" + Img.FX_NOISE + ",\"strands\":" + Img.FX_STRANDS
+                    + ",\"furShells\":" + GlShaders.FUR_SHELLS + ",\"furLevel\":2,");
             w.println("\"shaders\":{\"vertex\":" + str(GlShaders.VERTEX) + ",\"fragment\":" + str(GlShaders.FRAGMENT)
                     + ",\"shadowVertex\":" + str(GlShaders.SHADOW_VERTEX) + ",\"shadowFragment\":" + str(GlShaders.SHADOW_FRAGMENT)
                     + ",\"postVertex\":" + str(GlShaders.POST_VERTEX) + ",\"bright\":" + str(GlShaders.BRIGHT_FRAGMENT)
@@ -121,7 +122,8 @@ public class GlDump implements Gfx3D {
                 w.print("{\"off\":" + offset[i] + ",\"count\":" + m.count + ",\"tex\":" + m.tex + ",\"blend\":" + m.blend + ",\"fog\":" + m.fog
                         + ",\"spec\":" + num(m.spec) + ",\"shine\":" + num(m.shine) + ",\"cut\":" + m.cutout + ",\"fuzz\":" + num(m.fuzz)
                         + ",\"cast\":" + m.castShadow + ",\"sphere\":" + arr(new float[] {m.cx, m.cy, m.cz, m.radius})
-                        + ",\"kind\":" + m.kind + ",\"metal\":" + num(m.metal) + (m.field != null ? ",\"field\":" + arr(m.field) : "") + "}");
+                        + ",\"kind\":" + m.kind + ",\"metal\":" + num(m.metal) + ",\"coat\":" + num(m.coat)
+                        + ",\"fur\":" + arr(new float[] {m.furLen, m.furU, m.furV, m.furFlow[0], m.furFlow[1], m.furFlow[2]}) + (m.field != null ? ",\"field\":" + arr(m.field) : "") + "}");
                 w.println(i + 1 < meshes.size() ? "," : "");
             }
             w.println("],\"ops\":[");
