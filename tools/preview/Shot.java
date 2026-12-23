@@ -59,9 +59,15 @@ public class Shot {
         javax.imageio.ImageIO.write(img, "png", new File(out, name + ".png"));
     }
 
+    /** Il file dell'immagine name in res: PNG, o JPG per le foto. */
+    static File imgFile(File res, String name) {
+        File f = new File(res, name + ".png");
+        return f.exists() ? f : new File(res, name + ".jpg");
+    }
+
     public static void main(String[] a) throws Exception {
         File res = new File(a[0]), out = new File(a[1]);
-        for (int i = 0; i < Img.COUNT; i++) tex[i] = javax.imageio.ImageIO.read(new File(res, Img.NAMES[i] + ".png"));
+        for (int i = 0; i < Img.COUNT; i++) tex[i] = javax.imageio.ImageIO.read(imgFile(res, Img.NAMES[i]));
         Match m = new Match(new Mem());
         SoccerScene scene = new SoccerScene();
         Soft3D tiny = new Soft3D(1, 1, tex);

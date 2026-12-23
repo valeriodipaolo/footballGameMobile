@@ -66,12 +66,19 @@ Nasce dal livello 48 (calcetto) di [platformGameMobile](https://github.com/valer
   vere e lunghe, cielo e terra che illuminano, riflessi GGX con Fresnel e il cielo riflesso sulle superfici lucide, cromo dei
   cyborg), occlusione vicino al terreno e ombre di contatto sotto giocatori e pallone; prato con due letture della texture
   mescolate dal rumore (niente quadretti ripetuti), chiazze secche, usura davanti alle porte, strisce del taglio che cambiano
-  con lo sguardo e fili fitti da vicino; linee dipinte sull'erba; sabbia variata; reti a maglie con la trasparenza (da lontano
+  con lo sguardo e fili fitti da vicino; linee dipinte sull'erba; savana con la foto dell'erba secca, a chiazze e senza
+  ripetizioni visibili; tutto attorno il panorama fotografico vero (montagne, valle, cielo), che si riflette anche sulle
+  superfici lucide, con il sole e la foschia del gioco allineati a quelli della foto; reti a maglie con la trasparenza (da lontano
   un velo, non righe spezzate); pelliccia a ciocche. Antialiasing a 4 campioni con OpenGL ES 3 (anche sul fogliame), che si
   spegne da solo se il telefono scende sotto i 45 fotogrammi al secondo; bagliore, tono filmico e correzione colore.
 - `MatchView.java` (tocchi), `MainActivity.java`, `AndroidPainter.java`, `AndroidSave.java`.
-- `app/src/main/res/drawable-nodpi` — texture e immagini dell'interfaccia (prese da platformGameMobile).
+- `app/src/main/res/drawable-nodpi` — texture e immagini dell'interfaccia (prese da platformGameMobile) e le foto del paesaggio.
 - `tools/gen_icon.py` — icona dell'app; `tools/gen_buttons.py` — i tre tasti rotondi; `tools/gen_textures.py` — rumore, maglia di rete e ombra di contatto (`fx_*.png`).
+- `tools/gen_photo.py` — panorama (`sky_pano.jpg`), cielo dei riflessi (`sky_env.jpg`) ed erba secca (`savanna_grass.jpg`) da
+  materiale CC0 di [Poly Haven](https://polyhaven.com): l'HDRI
+  [Drakensberg Solitary Mountain](https://polyhaven.com/a/drakensberg_solitary_mountain) (Dimitrios Savva, Jarod Guest) e la
+  texture [Withered Grass](https://polyhaven.com/a/withered_grass). Si scaricano a parte (l'HDRI in 4K) e si passano al programma:
+  `python3 tools/gen_photo.py drakensberg_solitary_mountain_4k.hdr withered_grass_diff_2k.jpg`.
 
 ## Controlli al PC
 

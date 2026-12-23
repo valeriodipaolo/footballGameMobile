@@ -262,7 +262,7 @@ final class GlRenderer implements GLSurfaceView.Renderer, Gfx3D {
         GLES20.glUniform1i(uEnv, 2);
         GLES20.glUniform1i(uNoise, 3);
         GLES20.glActiveTexture(GLES20.GL_TEXTURE2);
-        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texture(com.valeriodipaolo.footballgame.core.Img.R3S_SKY));
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texture(com.valeriodipaolo.footballgame.core.Img.SKY_ENV));
         GLES20.glActiveTexture(GLES20.GL_TEXTURE3);
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texture(com.valeriodipaolo.footballgame.core.Img.FX_NOISE));
         GLES20.glUniform3f(uFogColor, fogR, fogG, fogB);

@@ -110,7 +110,7 @@ public class GlDump implements Gfx3D {
             w.println("\"lightDir\":" + arr(new float[] {LX, LY, LZ}) + ",\"shadowSize\":" + GlShaders.SHADOW_SIZE + ",\"shadowRadius\":" + num(GlShaders.SHADOW_RADIUS) + ",");
             StringBuilder tn = new StringBuilder("[");
             for (int i = 0; i < Img.COUNT; i++) { if (i > 0) tn.append(','); tn.append(str(Img.NAMES[i])); }
-            w.println("\"textures\":" + tn + "],\"sky\":" + Img.R3S_SKY + ",\"noise\":" + Img.FX_NOISE + ",");
+            w.println("\"textures\":" + tn + "],\"sky\":" + Img.SKY_ENV + ",\"noise\":" + Img.FX_NOISE + ",");
             w.println("\"shaders\":{\"vertex\":" + str(GlShaders.VERTEX) + ",\"fragment\":" + str(GlShaders.FRAGMENT)
                     + ",\"shadowVertex\":" + str(GlShaders.SHADOW_VERTEX) + ",\"shadowFragment\":" + str(GlShaders.SHADOW_FRAGMENT)
                     + ",\"postVertex\":" + str(GlShaders.POST_VERTEX) + ",\"bright\":" + str(GlShaders.BRIGHT_FRAGMENT)

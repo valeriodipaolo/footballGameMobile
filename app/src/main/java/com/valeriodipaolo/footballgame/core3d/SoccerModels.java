@@ -364,6 +364,34 @@ final class SoccerModels {
         return m;
     }
 
+    /**
+     * Cupola del cielo: il panorama fotografico (Img.SKY_PANO, vedi tools/gen_photo.py) su una sfera attorno alla camera, da 12 gradi
+     * sotto l'orizzonte a 78 sopra, più la calotta in cima. Colonna u = direzione (0,5 verso +z, crescente verso +x), riga v = altezza.
+     */
+    static Mesh skyDome() {
+        MeshBuilder b = new MeshBuilder();
+        final float R = 450f, TOP = 78f, BOT = -12f, V0 = 0.5f / 1024f, V1 = 1f - 0.5f / 1024f;
+        final int SEG = 64, RING = 18;
+        b.colorf(1f, 1f, 1f);
+        for (int i = 0; i <= RING; i++) for (int j = 0; j < SEG; j++) {
+            // la fila i = RING è la calotta sopra TOP: tutta con il colore dell'ultima riga del panorama
+            float e0 = i == RING ? TOP : BOT + (TOP - BOT) * i / RING, e1 = i == RING ? 90f : BOT + (TOP - BOT) * (i + 1) / RING;
+            float v0 = i == RING ? V0 : V1 - (V1 - V0) * i / RING, v1 = i == RING ? V0 : V1 - (V1 - V0) * (i + 1) / RING;
+            float u0 = (float) j / SEG, u1 = (float) (j + 1) / SEG;
+            float p0 = (u0 - 0.5f) * 6.2832f, p1 = (u1 - 0.5f) * 6.2832f;
+            float[][] q = new float[4][];
+            float[][] ev = {{p0, e0}, {p1, e0}, {p1, e1}, {p0, e1}};
+            for (int k = 0; k < 4; k++) {
+                double ph = ev[k][0], el = Math.toRadians(ev[k][1]);
+                q[k] = new float[] {(float) (Math.sin(ph) * Math.cos(el)) * R, (float) Math.sin(el) * R, (float) (Math.cos(ph) * Math.cos(el)) * R};
+            }
+            b.quad(q[0][0], q[0][1], q[0][2], q[1][0], q[1][1], q[1][2], q[2][0], q[2][1], q[2][2], q[3][0], q[3][1], q[3][2], 0, 1, 0, u0, v1, u1, v0);
+        }
+        Mesh m = b.build(Img.SKY_PANO, false, false);
+        m.castShadow = false;
+        return m;
+    }
+
     static Mesh savanna() {
         MeshBuilder b = new MeshBuilder();
         float r = 260f;
@@ -374,17 +402,21 @@ final class SoccerModels {
             b.colorf(0.86f * k, 0.8f * k, 0.72f * k);
             b.quad(x0, -0.03f, z0, x1, -0.03f, z0, x1, -0.03f, z1, x0, -0.03f, z1, 0, 1, 0, x0 / 7, z0 / 7, x1 / 7, z1 / 7);
         }
-        Mesh m = b.build(Img.SC_DRY, false, true);
+        Mesh m = b.build(Img.SAVANNA, false, true);
         m.castShadow = false;
         m.kind = Mesh.KIND_SOIL;
         return m;
     }
 
-    /** Acacia a ombrello: tronco che si divide in rami obliqui e una chioma piatta e larga a più strati. */
+    /**
+     * Acacia a ombrello (come quelle della savana vera): tronco che si divide in rami obliqui e una chioma piatta e larga fatta di
+     * tanti ciuffi di foglioline, a strati, con qualche buco; verde oliva scuro e polveroso. La chioma ha l'ombreggiatura morbida
+     * del pelo (Mesh.fuzz): il fogliame lascia passare un po' di luce e si sfrangia invece di sembrare plastica.
+     */
     static Mesh acacia(int seed) {
         java.util.Random rnd = new java.util.Random(seed);
         MeshBuilder b = new MeshBuilder();
-        float[] bark = FoeModels.rgb(92, 76, 60), bark2 = FoeModels.rgb(70, 58, 48);
+        float[] bark = FoeModels.rgb(92, 80, 68), bark2 = FoeModels.rgb(66, 58, 50);
         float h = 2.6f + rnd.nextFloat() * 1.4f;
         FoeModels.tube(b, 0, 0, 0, 0.1f, h * 0.55f, 0, 0.2f, 0.14f, 10, FoeModels.along(bark2, bark));
         int branches = 3 + rnd.nextInt(2);
@@ -395,27 +427,36 @@ final class SoccerModels {
             float ex = (float) Math.cos(a) * spread * 0.55f, ez = (float) Math.sin(a) * spread * 0.55f;
             tips[i] = new float[] {ex, h + rnd.nextFloat() * 0.4f, ez};
             FoeModels.tube(b, 0.1f, h * 0.5f, 0, ex, tips[i][1], ez, 0.12f, 0.05f, 8, FoeModels.along(bark, bark2));
-        }
-        int mk = b.mark();
-        for (int i = 0; i < branches; i++) {
-            float[] t = tips[i];
-            for (int k = 0; k < 3; k++) {
-                float ox = (rnd.nextFloat() - 0.5f) * 1.6f, oz = (rnd.nextFloat() - 0.5f) * 1.6f;
-                float g = 0.85f + rnd.nextFloat() * 0.3f;
-                b.colorf(0.17f * g, 0.24f * g, 0.09f * g);
-                b.ellipsoid(t[0] + ox, t[1] + 0.25f + rnd.nextFloat() * 0.2f, t[2] + oz, 1.5f + rnd.nextFloat() * 0.6f, 0.32f, 1.4f + rnd.nextFloat() * 0.6f, 12, 5);
+            // rametti che dalla punta salgono sotto la chioma
+            for (int k = 0; k < 2; k++) {
+                float tx = ex + (rnd.nextFloat() - 0.5f) * 1.4f, tz = ez + (rnd.nextFloat() - 0.5f) * 1.4f;
+                FoeModels.tube(b, ex, tips[i][1], ez, tx, tips[i][1] + 0.35f, tz, 0.045f, 0.02f, 6, FoeModels.along(bark2, bark2));
             }
         }
-        b.colorf(0.2f, 0.27f, 0.1f);
-        b.ellipsoid(0, h + 0.62f, 0, spread * 1.05f, 0.32f, spread * 0.95f, 18, 6);
-        b.rough(mk, 0.18f, 1.6f, seed);
-        return plain(b, 0.05f, 8f);
+        int mk = b.mark();
+        int clumps = 30 + rnd.nextInt(8);
+        for (int k = 0; k < clumps; k++) {
+            // ciuffi sparsi su tutta la chioma, più fitti sopra le punte dei rami
+            float[] t = tips[rnd.nextInt(branches)];
+            double a = rnd.nextFloat() * 2 * Math.PI;
+            float d = (float) Math.sqrt(rnd.nextFloat());
+            float cx = t[0] * 0.55f + (float) Math.cos(a) * d * spread * 0.95f, cz = t[2] * 0.55f + (float) Math.sin(a) * d * spread * 0.85f;
+            float edge = (float) Math.hypot(cx / spread, cz / spread);                  // al bordo la chioma si abbassa un po'
+            float cy = h + 0.55f + rnd.nextFloat() * 0.22f - 0.25f * edge * edge;
+            float g = 0.8f + rnd.nextFloat() * 0.35f, y = rnd.nextFloat();
+            b.colorf((0.15f + 0.04f * y) * g, (0.19f + 0.02f * y) * g, (0.085f + 0.015f * y) * g);
+            b.ellipsoid(cx, cy, cz, 0.55f + rnd.nextFloat() * 0.45f, 0.17f + rnd.nextFloat() * 0.12f, 0.5f + rnd.nextFloat() * 0.45f, 10, 5);
+        }
+        b.rough(mk, 0.12f, 2.6f, seed, false);
+        Mesh m = plain(b, 0.03f, 6f);
+        m.fuzz = 0.45f;
+        return m;
     }
 
-    /** Termitaio: cono di terra rossiccia, irregolare. */
+    /** Termitaio: torretta di terra della savana, color polvere come il terreno della foto. */
     static Mesh mound(int seed) {
         MeshBuilder b = new MeshBuilder();
-        b.color(168, 98, 58);
+        b.color(150, 118, 90);
         int mk = b.mark();
         b.cylinder(0, 0, 1.6f, 0, 0.75f, 0.12f, 12, true, false);
         b.cylinder(0.35f, 0, 0.9f, 0.2f, 0.45f, 0.08f, 10, true, false);

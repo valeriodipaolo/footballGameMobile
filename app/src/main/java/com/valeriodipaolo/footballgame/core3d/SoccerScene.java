@@ -8,7 +8,7 @@ import com.valeriodipaolo.footballgame.core.Img;
  * l'alto dello schermo, e la levetta in avanti porta verso la porta delle scimmie.
  */
 public final class SoccerScene {
-    private Mesh sky, mountains, savanna, pitchMesh, lines, boards, posts, net, goal, ball, ring, marker, flood, lamps, mound, blob;
+    private Mesh sky, savanna, pitchMesh, lines, boards, posts, net, goal, ball, ring, marker, flood, lamps, mound, blob;
     private Mesh[] trees;
     private float[][] treePos, moundPos;
     private SoccerModels.Monkey mk;
@@ -27,12 +27,7 @@ public final class SoccerScene {
     private void build(Soccer s) {
         builtFor = s.level;
         float sc = Math.max(s.SX, s.SZ);                              // nel campo grande alberi e montagnole stanno più lontani
-        MeshBuilder b = new MeshBuilder();
-        b.quad(-1, 0.12f, 0.999f, 1, 0.12f, 0.999f, 1, 1, 0.999f, -1, 1, 0.999f, 0, 0, -1, 0, 0, 1, 1);
-        sky = b.build(Img.R3S_SKY, false, false);
-        b = new MeshBuilder();
-        b.quad(-300, -6, 0, 300, -6, 0, 300, 69, 0, -300, 69, 0, 0, 0, -1, 0, 0, 1, 1);
-        mountains = b.build(Img.SC_MOUNTAINS, true, false);
+        sky = SoccerModels.skyDome();
         savanna = SoccerModels.savanna();
         pitchMesh = SoccerModels.pitch(s);
         lines = SoccerModels.lines(s);
@@ -94,13 +89,10 @@ public final class SoccerScene {
             Mat4.lookAt(view, camX + ox, 7.4f * ck * near + oy, camZ - 8.4f * ck * near, camX * 0.92f + ox * 0.5f, 0f, camZ + 2.4f);
         }
         Mat4.perspective(proj, 48f, aspect, 0.3f, 600f);
-        g.begin(view, proj, 0.95f, 0.86f, 0.7f, 70f, 280f, 0.75f);
+        // foschia azzurrina come quella della foto all'orizzonte (tools/gen_photo.py la misura): il terreno lontano sfuma nel panorama
+        g.begin(view, proj, 0.694f, 0.778f, 0.859f, 70f, 280f, 0.75f);
         g.grade(1.06f, 0.99f, 0.88f);
         g.time(s.time);
-        g.backdrop(sky);
-        Mat4.setIdentity(m);
-        Mat4.translate(m, camX * 0.25f, 0, 240f);
-        g.draw(mountains, m, 1, 1, 1, 1, 0.9f);
 
         float[] id = ident;
         g.draw(savanna, id, 1, 1, 1, 1, 0);
@@ -197,6 +189,12 @@ public final class SoccerScene {
         g.draw(ball, mb, 1, 1, 1, 1, 0.05f);
         fx.draw(g, id);
 
+        // il panorama fotografico attorno alla camera (si sposta con lei: è lontanissimo), così com'è, senza luce né nebbia. Per
+        // ultimo: dove davanti c'è già qualcosa la scheda grafica non lo disegna nemmeno
+        Mat4.setIdentity(m);
+        Mat4.translate(m, -(view[0] * view[12] + view[1] * view[13] + view[2] * view[14]), -(view[4] * view[12] + view[5] * view[13] + view[6] * view[14]),
+                -(view[8] * view[12] + view[9] * view[13] + view[10] * view[14]));
+        g.draw(sky, m, 1, 1, 1, 1, 1f);
         g.end();
     }
 

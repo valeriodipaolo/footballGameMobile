@@ -62,7 +62,7 @@
   }
   async function texture(i) {
     if (texCache[i]) return texCache[i];
-    let im = await loadImg('tex/' + F.textures[i] + '.png');
+    let im = await loadImg('tex/' + F.textures[i] + '.png').catch(() => loadImg('tex/' + F.textures[i] + '.jpg'));   // le foto sono JPG
     let pot = isPot(im.width) && isPot(im.height);
     if (!pot && im.width <= 512 && im.height <= 512) {
       const c2 = document.createElement('canvas'); c2.width = nextPot(im.width); c2.height = nextPot(im.height);

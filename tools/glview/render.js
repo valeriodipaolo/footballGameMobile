@@ -10,7 +10,7 @@ const path = require('path');
   const here = __dirname;
   const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const page = await browser.newPage({ viewport: { width: +w, height: +h } });
-  page.on('console', (m) => { if (m.type() === 'error' || /error|shader|link/i.test(m.text())) console.log('[pagina]', m.text()); });
+  page.on('console', (m) => { if (/status of 404/.test(m.text())) return; if (m.type() === 'error' || /error|shader|link/i.test(m.text())) console.log('[pagina]', m.text()); });
   await page.route('http://glview/**', (route) => {
     const u = new URL(route.request().url());
     let f;
@@ -18,7 +18,7 @@ const path = require('path');
     else if (u.pathname.startsWith('/frames/')) f = path.join(frames, path.basename(u.pathname));
     else if (u.pathname.startsWith('/tex/')) f = path.join(texDir, path.basename(u.pathname));
     if (!f || !fs.existsSync(f)) return route.fulfill({ status: 404, body: 'no' });
-    const type = f.endsWith('.html') ? 'text/html' : f.endsWith('.json') ? 'application/json' : f.endsWith('.png') ? 'image/png' : 'application/octet-stream';
+    const type = f.endsWith('.html') ? 'text/html' : f.endsWith('.json') ? 'application/json' : f.endsWith('.png') ? 'image/png' : f.endsWith('.jpg') ? 'image/jpeg' : 'application/octet-stream';
     route.fulfill({ status: 200, body: fs.readFileSync(f), contentType: type });
   });
   let failed = 0;

@@ -104,10 +104,11 @@ public final class GlShaders {
             + "  vec2 q = abs(vSh.xy * 2.0 - 1.0);\n"
             + "  return mix(s, 1.0, smoothstep(0.8, 1.0, max(max(q.x, q.y), abs(vSh.z * 2.0 - 1.0))));\n"
             + "}\n"
-            // cielo visto in un riflesso: la foto del cielo sopra l'orizzonte (più sfocata se la superficie è ruvida), il campo sotto
+            // cielo visto in un riflesso: il cielo vero del panorama sopra l'orizzonte (più sfocato se la superficie è ruvida), il campo
+            // sotto. Img.SKY_ENV: metà davanti del cielo, colonne da +x (0) a -x (1) passando per +z, righe uniformi nel seno dell'altezza
             + "vec3 envColor(vec3 d, float rough) {\n"
             + "  float hl = max(length(d.xz), 0.001);\n"
-            + "  vec2 uv = vec2(0.5 + 0.42 * d.x / hl, 1.0 - clamp(d.y * 1.15, 0.0, 0.97));\n"
+            + "  vec2 uv = vec2(acos(clamp(d.x / hl, -1.0, 1.0)) * 0.3183, 1.0 - clamp(d.y, 0.0, 1.0));\n"
             + "  vec3 sky = texture2D(uEnv, uv, rough * 7.0).rgb;\n"
             + "  sky = sky * sky * 1.25;\n"
             + "  vec3 gnd = vec3(0.05, 0.085, 0.032) * (SUN * " + (0.85f * LY) + " + SKY * 1.6);\n"
@@ -147,6 +148,7 @@ public final class GlShaders {
             + "  vec3 v = normalize(uEye - vW);\n"
             + "  vec3 tex = t.a > 0.001 ? t.rgb / t.a : t.rgb;\n"
             + "  vec3 srgb = min(tex * vCol, vec3(1.0));\n"
+            + "  if (uEmissive > 0.999) { gl_FragColor = uOpaque < 0.5 ? vec4(srgb * a, a) : vec4(srgb, a); return; }\n"   // cielo, lampade: così come sono
             + "  float spec = uSpec.x, shine = uSpec.y, ao = 1.0;\n"
             + "  if (uKind > 0.5 && uKind < 2.5) {\n"          // prato e linee dipinte sul prato
             + "    vec3 n1 = texture2D(uNoise, vW.xz * 0.021).rgb, n2 = texture2D(uNoise, vW.xz * 0.13 + 0.31).rgb;\n"
@@ -156,14 +158,18 @@ public final class GlShaders {
             + "      srgb = mix(srgb, vec3(0.84, 0.85, 0.82) * (0.78 + 0.75 * gl), 0.86);\n"
             + "    }\n"
             + "    spec = 0.12; shine = 6.0;\n"
-            + "  } else if (uKind > 2.5 && uKind < 3.5) {\n"   // sabbia e terra della savana
-            + "    vec3 n1 = texture2D(uNoise, vUV * 0.06).rgb, n2 = texture2D(uNoise, vUV * 0.43 + 0.17).rgb;\n"
-            + "    vec3 s2 = texture2D(uTex, vec2(vUV.y, -vUV.x) * 0.41 + 0.4).rgb;\n"
-            + "    vec3 s = mix(tex, s2, smoothstep(0.3, 0.7, n2.g));\n"
-            + "    s = mix(vec3(dot(s, vec3(0.3, 0.55, 0.15))), s, 0.5) * vec3(1.0, 0.95, 0.88);\n"
-            + "    s *= 0.7 + 0.34 * n1.r;\n"
-            + "    s = mix(s, vec3(0.6, 0.53, 0.33) * (0.85 + 0.3 * n2.b), smoothstep(0.55, 0.85, n2.r) * 0.55);\n"   // ciuffi d'erba secca
-            + "    srgb = min(s * vCol * 0.98, vec3(1.0));\n"
+            + "  } else if (uKind > 2.5 && uKind < 3.5) {\n"   // savana: la foto dell'erba secca (Img.SAVANNA, circa 2,5 m per ripetizione)
+            // due letture a scale e orientamenti diversi mescolate dal rumore, così la ripetizione non si vede; chiazze grandi più
+            // dorate, più grigie o con un filo di verde, come nel panorama
+            + "    HP vec2 p = vW.xz;\n"
+            + "    vec3 n1 = texture2D(uNoise, p * 0.009).rgb, n2 = texture2D(uNoise, p * 0.047 + 0.17).rgb;\n"
+            + "    vec3 s1 = texture2D(uTex, p * 0.4).rgb;\n"
+            + "    vec3 s2 = texture2D(uTex, vec2(p.y, -p.x) * 0.29 + 0.4).rgb;\n"
+            + "    vec3 s = mix(s1, s2, smoothstep(0.35, 0.65, n2.g));\n"
+            + "    s *= mix(vec3(0.84, 0.86, 0.9), vec3(1.08, 0.98, 0.84), smoothstep(0.3, 0.7, n1.r));\n"
+            + "    s *= 0.8 + 0.34 * n2.b;\n"
+            + "    s = mix(s, s * vec3(0.86, 0.98, 0.72), smoothstep(0.6, 0.85, n1.g) * 0.6);\n"
+            + "    srgb = min(s * vCol * 1.12, vec3(1.0));\n"
             + "  }\n"
             + "  float strand = 1.0;\n"
             + "  if (uFuzz > 0.0) {\n"                         // pelo: ciocche che spezzano la superficie liscia, fili più contrastati

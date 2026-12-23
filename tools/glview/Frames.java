@@ -51,7 +51,7 @@ public class Frames {
         W = Integer.parseInt(a[2]);
         H = Integer.parseInt(a[3]);
         out.mkdirs();
-        for (int i = 0; i < Img.COUNT; i++) Shot.tex[i] = javax.imageio.ImageIO.read(new File(res, Img.NAMES[i] + ".png"));
+        for (int i = 0; i < Img.COUNT; i++) Shot.tex[i] = javax.imageio.ImageIO.read(Shot.imgFile(res, Img.NAMES[i]));
         List<String> names = new ArrayList<>(Arrays.asList(a).subList(4, a.length));
         if (names.isEmpty()) names.addAll(Arrays.asList("menu", "m0_0", "m0_1", "m0_2", "m3_1", "m2_1", "foe1", "foe2", "foe3", "foe4", "close0", "close2"));
         GlDump g = new GlDump();
