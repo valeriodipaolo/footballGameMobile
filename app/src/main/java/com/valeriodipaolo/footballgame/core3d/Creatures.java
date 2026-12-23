@@ -489,6 +489,7 @@ final class Creatures {
             for (int r = 0; r < 4; r++) FoeModels.ball(b, sd * 0.14f, 0.62f, -0.2f + r * 0.12f, 0.008f, 0.008f, 0.008f, C_GOLD);   // rivetti
         }
         m.torso = SoccerModels.plain(b, 0.8f, 56f);
+        m.torso.metal = 0.75f;
         b = new MeshBuilder();                                                                              // luci azzurre lungo i fianchi e il nucleo sul petto
         for (int sd = -1; sd <= 1; sd += 2)
             FoeModels.tube(b, new float[][] {{sd * 0.132f, 0.6f, -0.36f}, {sd * 0.128f, 0.61f, -0.05f}, {sd * 0.142f, 0.635f, 0.2f}},
@@ -507,6 +508,7 @@ final class Creatures {
             FoeModels.ball(b, sd * 0.09f, 0.02f, 0.04f, 0.012f, 0.03f, 0.03f, C_DARK);                                       // bulloni delle tempie
         }
         m.head = SoccerModels.plain(b, 0.9f, 60f);
+        m.head.metal = 0.75f;
         b = new MeshBuilder();
         FoeModels.ballZ(b, 0, 0.058f, 0.13f, 0.07f, 0.012f, 0.012f, 10, 4, flat(C_RED), 0, 0);                              // fessura degli occhi
         for (int sd = -1; sd <= 1; sd += 2) FoeModels.ball(b, sd * 0.05f, 0.215f, -0.105f, 0.009f, 0.009f, 0.009f, C_RED);  // luci delle antenne
@@ -526,10 +528,12 @@ final class Creatures {
         FoeModels.tube(b, 0, -0.03f, -0.05f, 0, -m.ARM + 0.04f, -0.045f, 0.012f, 0.008f, 8, flat(C_GOLD));
         b.append(rebuild(m.upperArm), Mat4.identity(), 1f);
         m.upperArm = SoccerModels.plain(b, 0.8f, 56f);
+        m.upperArm.metal = 0.75f;
         b = new MeshBuilder();
         FoeModels.tube(b, 0, -0.02f, -0.07f, 0, -m.THIGH + 0.05f, -0.06f, 0.014f, 0.009f, 8, flat(C_GOLD));
         b.append(rebuild(m.thigh), Mat4.identity(), 1f);
         m.thigh = SoccerModels.plain(b, 0.8f, 56f);
+        m.thigh.metal = 0.75f;
     }
 
     /** Una mesh già costruita, di nuovo come costruttore (per aggiungerci pezzi). */

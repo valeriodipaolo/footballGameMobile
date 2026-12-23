@@ -2,8 +2,11 @@ package com.valeriodipaolo.footballgame.core3d;
 
 /** Chi disegna la scena 3D: OpenGL sul telefono, un disegnatore software sul PC per le anteprime. */
 public interface Gfx3D {
-    /** Direzione verso la luce (normalizzata) e intensità, uguali per tutti i disegnatori. */
-    float LX = 0.37f, LY = 0.82f, LZ = -0.44f;
+    /**
+     * Direzione verso la luce (normalizzata) e intensità, uguali per tutti i disegnatori. Sole di metà pomeriggio, alto 40 gradi,
+     * di lato rispetto alla camera e un po' davanti: le ombre si allungano sul prato e i corpi hanno volume (luce di fronte = piatta).
+     */
+    float LX = 0.70f, LY = 0.64f, LZ = 0.31f;
     float AMBIENT = 0.46f, DIFFUSE = 0.64f;
     /** Illuminazione fisica approssimata (spazio lineare): sole caldo, cielo azzurro sopra, terra verde sotto. */
     float SUN_R = 2.4f, SUN_G = 2.1f, SUN_B = 1.7f;

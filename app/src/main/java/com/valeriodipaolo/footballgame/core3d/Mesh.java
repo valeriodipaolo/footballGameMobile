@@ -20,6 +20,13 @@ public final class Mesh {
     public boolean cutout;
     /** Pelliccia: luce morbida che avvolge il corpo e riflesso vellutato sui bordi (0 = superficie liscia). */
     public float fuzz = 0f;
+    /** Metallo vero (0 = vernice, plastica, pelle: riflesso incolore; 1 = cromo: il riflesso prende il colore). */
+    public float metal = 0f;
+    /** Tipo di superficie per lo shader: KIND_* (il prato, le linee dipinte, la sabbia e le reti hanno un trattamento proprio). */
+    public int kind = KIND_SURFACE;
+    public static final int KIND_SURFACE = 0, KIND_TURF = 1, KIND_PAINT = 2, KIND_SOIL = 3, KIND_NET = 4;
+    /** Per il prato e le linee: mezza larghezza e mezza lunghezza del campo, mezza luce della porta, raggio dell'area (metri). */
+    public float[] field;
     /** Getta un'ombra vera (il terreno, l'erba e i fiori no: non servono e costano). */
     public boolean castShadow = true;
     /** Sfera che contiene la mesh (nelle sue coordinate): serve a saltare nelle ombre quello che è lontano. */

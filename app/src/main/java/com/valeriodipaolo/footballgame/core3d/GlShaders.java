@@ -21,9 +21,10 @@ public final class GlShaders {
 
     public static final String VERTEX =
             "uniform mat4 uMVP;\n"
-            + "uniform mat4 uMV;\n"
+            + "uniform mat4 uModel;\n"
             + "uniform vec4 uTint;\n"
             + "uniform vec3 uFog;\n"                       // inizio, 1/ampiezza, massimo
+            + "uniform vec3 uEyeV;\n"                      // la camera (nel mondo)
             + "uniform float uTime;\n"
             + "attribute float aSway;\n"
             + "attribute vec3 aPos;\n"
@@ -33,47 +34,60 @@ public final class GlShaders {
             + "varying vec2 vUV;\n"
             + "varying vec3 vCol;\n"
             + "varying vec3 vN;\n"
-            + "varying vec3 vP;\n"
+            + "varying highp vec3 vW;\n"
             + "varying float vFog;\n"
             + "uniform mat4 uLightMVP;\n"
             + "varying highp vec3 vSh;\n"
             + "void main() {\n"
             + "  vec3 p = aPos;\n"
             + SWAY
-            + "  vec4 vp = uMV * vec4(p, 1.0);\n"
-            + "  vP = vp.xyz;\n"
-            + "  vN = (uMV * vec4(aNormal, 0.0)).xyz;\n"
+            + "  vec4 w = uModel * vec4(p, 1.0);\n"
+            + "  vW = w.xyz;\n"
+            + "  vN = (uModel * vec4(aNormal, 0.0)).xyz;\n"
             + "  vCol = aColor * uTint.rgb;\n"
-            + "  vFog = clamp((-vp.z - uFog.x) * uFog.y, 0.0, uFog.z);\n"
+            + "  vFog = clamp((length(w.xyz - uEyeV) - uFog.x) * uFog.y, 0.0, uFog.z);\n"
             + "  vUV = aUV;\n"
             + "  vSh = (uLightMVP * vec4(p + aNormal * 0.06, 1.0)).xyz * 0.5 + 0.5;\n"   // spostato lungo la normale: niente acne
             + "  gl_Position = uMVP * vec4(p, 1.0);\n"
             + "}\n";
 
+    private static String v3(float r, float g, float b) { return "vec3(" + r + ", " + g + ", " + b + ")"; }
+
     // Le texture arrivano da Android con il colore già moltiplicato per la trasparenza.
-    // Oggetti opachi: luce in spazio lineare (sole, cielo, terra, riflesso, bordo luminoso), foschia, tono filmico.
+    // Luce in spazio lineare e nel mondo: sole con ombre vere, cielo e terra che illuminano dall'alto e dal basso, riflessi
+    // fisici (GGX con Fresnel) del sole e del cielo, occlusione vicino al terreno, foschia, tono filmico. Il prato, le linee
+    // dipinte, la sabbia e le reti hanno un trattamento proprio (uKind).
     public static final String FRAGMENT =
             HP
             + "precision mediump float;\n"
             + "uniform sampler2D uTex;\n"
             + "uniform sampler2D uShadow;\n"
+            + "uniform sampler2D uEnv;\n"                   // il cielo, per i riflessi
+            + "uniform sampler2D uNoise;\n"                 // rumore morbido a tre scale (R grande, G media, B fine)
             + "uniform float uShadowOn;\n"
             + "varying HP vec3 vSh;\n"
             + "varying HP vec2 vUV;\n"                     // coordinate texture precise: niente strisce lontano dall'inizio
+            + "varying HP vec3 vW;\n"
+            + "uniform HP vec3 uEye;\n"
             + "uniform vec3 uFogColor;\n"
-            + "uniform vec3 uLightV;\n"                     // verso il sole, nello spazio della camera
-            + "uniform vec3 uUpV;\n"                        // l'alto, nello spazio della camera
             + "uniform vec2 uSpec;\n"                       // forza e durezza del riflesso
             + "uniform float uFuzz;\n"                      // pelliccia: luce che avvolge e bordo vellutato
+            + "uniform float uMetal;\n"
+            + "uniform float uKind;\n"
+            + "uniform vec4 uField;\n"                      // campo: mezza larghezza, mezza lunghezza, mezza porta, area
             + "uniform float uOpaque;\n"
             + "uniform float uCut;\n"
+            + "uniform float uA2C;\n"                       // fogliame sfumato dall'antialiasing (alpha to coverage)
             + "uniform float uEmissive;\n"
             + "uniform float uAlpha;\n"
             + "uniform vec3 uGrade;\n"
             + "varying vec3 vCol;\n"
             + "varying vec3 vN;\n"
-            + "varying vec3 vP;\n"
             + "varying float vFog;\n"
+            + "const vec3 L = " + v3(LX, LY, LZ) + ";\n"
+            + "const vec3 SUN = " + v3(SUN_R, SUN_G, SUN_B) + ";\n"
+            + "const vec3 SKY = " + v3(SKY_R, SKY_G, SKY_B) + ";\n"
+            + "const vec3 GND = " + v3(GND_R, GND_G, GND_B) + ";\n"
             + "HP float depthAt(HP vec2 uv) { HP vec2 e = texture2D(uShadow, uv).rg; return e.x + e.y / 255.0; }\n"
             // quattro confronti mescolati come un filtro bilineare: bordo morbido, niente scalini
             + "float sunLight(float nl) {\n"
@@ -90,50 +104,113 @@ public final class GlShaders {
             + "  vec2 q = abs(vSh.xy * 2.0 - 1.0);\n"
             + "  return mix(s, 1.0, smoothstep(0.8, 1.0, max(max(q.x, q.y), abs(vSh.z * 2.0 - 1.0))));\n"
             + "}\n"
+            // cielo visto in un riflesso: la foto del cielo sopra l'orizzonte (più sfocata se la superficie è ruvida), il campo sotto
+            + "vec3 envColor(vec3 d, float rough) {\n"
+            + "  float hl = max(length(d.xz), 0.001);\n"
+            + "  vec2 uv = vec2(0.5 + 0.42 * d.x / hl, 1.0 - clamp(d.y * 1.15, 0.0, 0.97));\n"
+            + "  vec3 sky = texture2D(uEnv, uv, rough * 7.0).rgb;\n"
+            + "  sky = sky * sky * 1.25;\n"
+            + "  vec3 gnd = vec3(0.05, 0.085, 0.032) * (SUN * " + (0.85f * LY) + " + SKY * 1.6);\n"
+            + "  return mix(gnd, sky, smoothstep(-0.1, 0.05, d.y));\n"
+            + "}\n"
+            // prato: due letture della texture a scale e orientamenti diversi mescolate dal rumore (niente quadretti ripetuti),
+            // chiazze più secche e più folte, usura davanti alle porte e a centrocampo, strisce del taglio che cambiano con lo sguardo
+            + "vec3 turf(HP vec2 p, vec3 v, vec3 n1, vec3 n2, float dist) {\n"
+            + "  vec3 g1 = texture2D(uTex, p * 0.5).rgb;\n"
+            + "  vec3 g2 = texture2D(uTex, vec2(p.y, -p.x) * 0.37 + 0.21).rgb;\n"
+            + "  vec3 g = mix(g1, g2, smoothstep(0.3, 0.7, n2.g)) * vec3(0.8, 0.86, 0.7);\n"
+            // da vicino la foto del prato si vedrebbe ingrandita e sfocata: ci si aggiungono fili più fitti
+            + "  float near = 1.0 - smoothstep(3.0, 12.0, dist);\n"
+            + "  if (near > 0.0) g *= mix(1.0, 0.5 + 1.75 * dot(texture2D(uTex, p * 2.3 + 0.5).rgb, vec3(0.333)), near * 0.65);\n"
+            + "  float dry = smoothstep(0.5, 0.9, n1.r) * 0.55 + smoothstep(0.62, 0.95, n2.r) * 0.3;\n"
+            + "  g *= mix(vec3(0.96, 1.0, 0.94), vec3(1.22, 1.1, 0.72), dry);\n"
+            + "  g *= 0.84 + 0.3 * n1.g;\n"
+            + "  vec2 m = vec2(p.x / (uField.z + 1.6), (uField.y - abs(p.y) - 1.4) / 2.6);\n"
+            + "  float wear = exp(-dot(m, m)) * 0.9 + exp(-dot(p, p) / 5.0) * 0.35;\n"
+            + "  wear *= smoothstep(0.25, 0.85, n2.b * 0.7 + n1.b * 0.5);\n"
+            + "  g = mix(g, vec3(0.36, 0.31, 0.22) * (0.8 + 0.4 * n2.b), clamp(wear, 0.0, 0.75));\n"
+            + "  float band = mod(floor(p.y * 0.5 + 0.5), 2.0) * 2.0 - 1.0;\n"
+            + "  g *= 1.0 - 0.17 * v.z * band - 0.04 * v.x * band;\n"
+            + "  return g;\n"
+            + "}\n"
             + "void main() {\n"
             + "  vec4 t = texture2D(uTex, vUV);\n"
-            + "  vec3 n = normalize(vN);\n"
-            + "  if (uOpaque < 0.5) {\n"                     // trasparenze semplici: ombre, anelli, bandiera
-            + "    float l = mix(0.6 + 0.4 * max(dot(n, uLightV), 0.0), 1.0, uEmissive);\n"
-            + "    float a = t.a * uAlpha;\n"
-            + "    if (a < 0.01) discard;\n"
-            + "    vec3 rgb = t.rgb * vCol * l * uAlpha;\n"
-            + "    gl_FragColor = vec4(mix(rgb, uFogColor * a, vFog), a);\n"
-            + "    return;\n"
+            + "  float a = 1.0;\n"
+            + "  if (uOpaque < 0.5) {\n"                     // trasparenze: si accende come il resto, poi si moltiplica per l'opacità
+            + "    a = t.a * uAlpha;\n"
+            + "    if (a < 0.004) discard;\n"
+            + "  } else if (uCut > 0.5) {\n"
+            + "    if (uA2C > 0.5) { a = clamp((t.a - 0.32) * 3.2, 0.0, 1.0); if (a < 0.02) discard; }\n"
+            + "    else if (t.a < 0.45) discard;\n"
             + "  }\n"
-            + "  if (uCut > 0.5 && t.a < 0.45) discard;\n"
+            + "  vec3 n = normalize(vN);\n"
+            + "  vec3 v = normalize(uEye - vW);\n"
             + "  vec3 tex = t.a > 0.001 ? t.rgb / t.a : t.rgb;\n"
             + "  vec3 srgb = min(tex * vCol, vec3(1.0));\n"
+            + "  float spec = uSpec.x, shine = uSpec.y, ao = 1.0;\n"
+            + "  if (uKind > 0.5 && uKind < 2.5) {\n"          // prato e linee dipinte sul prato
+            + "    vec3 n1 = texture2D(uNoise, vW.xz * 0.021).rgb, n2 = texture2D(uNoise, vW.xz * 0.13 + 0.31).rgb;\n"
+            + "    srgb = turf(vW.xz, v, n1, n2, length(uEye - vW));\n"
+            + "    if (uKind > 1.5) {\n"
+            + "      float gl = dot(texture2D(uTex, vW.xz * 0.5).rgb, vec3(0.33));\n"
+            + "      srgb = mix(srgb, vec3(0.84, 0.85, 0.82) * (0.78 + 0.75 * gl), 0.86);\n"
+            + "    }\n"
+            + "    spec = 0.12; shine = 6.0;\n"
+            + "  } else if (uKind > 2.5 && uKind < 3.5) {\n"   // sabbia e terra della savana
+            + "    vec3 n1 = texture2D(uNoise, vUV * 0.06).rgb, n2 = texture2D(uNoise, vUV * 0.43 + 0.17).rgb;\n"
+            + "    vec3 s2 = texture2D(uTex, vec2(vUV.y, -vUV.x) * 0.41 + 0.4).rgb;\n"
+            + "    vec3 s = mix(tex, s2, smoothstep(0.3, 0.7, n2.g));\n"
+            + "    s = mix(vec3(dot(s, vec3(0.3, 0.55, 0.15))), s, 0.5) * vec3(1.0, 0.95, 0.88);\n"
+            + "    s *= 0.7 + 0.34 * n1.r;\n"
+            + "    s = mix(s, vec3(0.6, 0.53, 0.33) * (0.85 + 0.3 * n2.b), smoothstep(0.55, 0.85, n2.r) * 0.55);\n"   // ciuffi d'erba secca
+            + "    srgb = min(s * vCol * 0.98, vec3(1.0));\n"
+            + "  }\n"
+            + "  float strand = 1.0;\n"
+            + "  if (uFuzz > 0.0) {\n"                         // pelo: ciocche che spezzano la superficie liscia, fili più contrastati
+            + "    n = normalize(n + (texture2D(uNoise, vUV * vec2(5.0, 2.5)).rgb - 0.5) * 0.7 * uFuzz);\n"
+            + "    strand = clamp(dot(tex, vec3(0.333)) * 1.25, 0.0, 1.4);\n"
+            + "    srgb = min(vCol * mix(tex, vec3(pow(strand, 1.8)), 0.6 * uFuzz), vec3(1.0));\n"
+            + "    shine = min(shine, 4.0);\n"
+            + "  }\n"
             + "  vec3 alb = srgb * srgb;\n"
-            + "  vec3 v = -normalize(vP);\n"
-            + "  float nl = max(dot(n, uLightV), 0.0);\n"
-            + "  float hemi = dot(n, uUpV) * 0.5 + 0.5;\n"
-            + "  vec3 amb = mix(vec3(" + GND_R + ", " + GND_G + ", " + GND_B + "), vec3(" + SKY_R + ", " + SKY_G + ", " + SKY_B + "), hemi);\n"
-            + "  vec3 sun = vec3(" + SUN_R + ", " + SUN_G + ", " + SUN_B + ");\n"
-            + "  float sh = nl > 0.0 ? sunLight(nl) : 1.0;\n"
-            + "  nl *= sh;\n"
-            + "  vec3 c = alb * (sun * (nl * 0.85) + amb * 1.6) * uGrade;\n"
+            + "  float nl0 = dot(n, L);\n"
+            + "  float nl = max(nl0, 0.0);\n"
+            + "  if (uKind > 3.5) nl = abs(nl0) * 0.6 + 0.25;\n"   // corde sottili: la luce le attraversa
+            + "  float sh = nl > 0.0 && uKind < 3.5 ? sunLight(nl) : 1.0;\n"
+            + "  if (uKind < 0.5) ao = mix(0.5, 1.0, smoothstep(0.0, 0.5, vW.y));\n"   // vicino al terreno il cielo si vede meno
+            + "  vec3 amb = mix(GND, SKY, dot(n, vec3(0.0, 0.5, 0.0)) + 0.5) * ao;\n"
+            + "  float lit = nl * sh;\n"
+            + "  float metal = uMetal;\n"
+            + "  vec3 c = alb * (1.0 - metal) * (SUN * (lit * 0.85) + amb * 1.6);\n"
             + "  if (uFuzz > 0.0) {\n"                      // il pelo diffonde la luce oltre il terminatore e brilla sui bordi controluce
-            + "    float wrap = max((dot(n, uLightV) + 0.4) / 1.4, 0.0) * mix(0.35, 1.0, sh);\n"
+            + "    float wrap = max((nl0 + 0.4) / 1.4, 0.0) * mix(0.35, 1.0, sh);\n"
             + "    float rim = pow(1.0 - max(dot(n, v), 0.0), 2.0);\n"
-            + "    vec3 furc = alb * (sun * (wrap * 0.8) + amb * 1.5);\n"
-            + "    furc += alb * (sun * (0.12 + 0.3 * sh) + amb * 0.9) * rim;\n"
-            + "    c = mix(c, furc * uGrade, uFuzz);\n"
+            + "    vec3 furc = alb * (SUN * (wrap * 0.8) + amb * 1.5);\n"
+            + "    furc += alb * (SUN * (0.12 + 0.3 * sh) + amb * 0.9) * rim;\n"
+            + "    c = mix(c, furc, uFuzz);\n"
             + "  }\n"
-            + "  if (uCut > 0.5) c += alb * sun * 0.3 * max(-dot(n, uLightV), 0.0) * sunLight(0.5) * uGrade;\n"   // foglie in controluce
-            + "  if (uSpec.x > 0.0) {\n"
-            + "    vec3 h = normalize(uLightV + v);\n"
-            + "    float fres = pow(1.0 - max(dot(n, v), 0.0), 3.0);\n"
-            + "    c += sun * uSpec.x * pow(max(dot(n, h), 0.0), uSpec.y) * nl;\n"
-            + "    c += vec3(" + SKY_R + ", " + SKY_G + ", " + SKY_B + ") * fres * uSpec.x * 1.4;\n"
-            + "  }\n"
+            + "  if (uCut > 0.5) c += alb * SUN * 0.3 * max(-nl0, 0.0) * sunLight(0.5);\n"   // foglie in controluce
+            + "  c *= uGrade;\n"
+            // riflesso fisico: microfaccette GGX per il sole, il cielo riflesso con Fresnel (la durezza diventa ruvidità)
+            + "  float rough = clamp(sqrt(2.0 / (shine + 2.0)) * 1.1, 0.1, 1.0);\n"
+            + "  vec3 f0 = mix(vec3(0.04 * clamp(spec * 5.0, 0.15, 1.0)), alb, metal);\n"
+            + "  float nv = max(dot(n, v), 0.001);\n"
+            + "  vec3 h = normalize(L + v);\n"
+            + "  float nh = max(dot(n, h), 0.0), vh = max(dot(v, h), 0.0);\n"
+            + "  float a2 = rough * rough * rough * rough;\n"
+            + "  float dd = nh * nh * (a2 - 1.0) + 1.0;\n"
+            + "  float kk = rough * rough * 0.5;\n"
+            + "  float vis = 0.25 / ((nl * (1.0 - kk) + kk) * (nv * (1.0 - kk) + kk));\n"
+            + "  vec3 fs = f0 + (1.0 - f0) * pow(1.0 - vh, 5.0);\n"
+            + "  c += SUN * fs * (a2 / (dd * dd) * vis * lit * 0.85) * strand * strand;\n"
+            + "  vec3 fe = f0 + (max(vec3(1.0 - rough), f0) - f0) * pow(1.0 - nv, 5.0);\n"
+            + "  if (uKind < 0.5) c += envColor(reflect(-v, n), rough) * fe * ao * (1.0 - uFuzz * 0.7);\n"
             + "  vec3 fogc = uFogColor * uFogColor;\n"
             + "  c = mix(c, fogc, vFog);\n"
             + "  c = (c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14);\n"
             + "  c = sqrt(clamp(c, 0.0, 1.0));\n"
-            + "  c = mix(vec3(dot(c, vec3(0.299, 0.587, 0.114))), c, 1.0);\n"
             + "  c = mix(c, srgb, uEmissive);\n"
-            + "  gl_FragColor = vec4(c, 1.0);\n"
+            + "  gl_FragColor = uOpaque < 0.5 ? vec4(c * a, a) : vec4(c, a);\n"
             + "}\n";
 
 
@@ -229,7 +306,7 @@ public final class GlShaders {
             + "  c = mix(c, c * c * (3.0 - 2.0 * c), 0.35);\n"                       // un po' di contrasto filmico
             + "  c *= mix(vec3(0.94, 0.98, 1.07), vec3(1.03, 1.0, 0.95), smoothstep(0.05, 0.85, l));\n"   // ombre fredde, luci calde
             + "  vec2 q = vUV - 0.5;\n"
-            + "  c *= mix(0.68, 1.0, smoothstep(0.82, 0.28, length(q * vec2(1.0, 0.85))));\n"
+            + "  c *= mix(0.8, 1.0, smoothstep(0.85, 0.3, length(q * vec2(1.0, 0.85))));\n"
             + "  gl_FragColor = vec4(c, 1.0);\n"
             + "}\n";
 

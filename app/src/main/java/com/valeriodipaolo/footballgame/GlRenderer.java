@@ -2,6 +2,7 @@ package com.valeriodipaolo.footballgame;
 
 import android.graphics.Bitmap;
 import android.opengl.GLES20;
+import android.opengl.GLES30;
 import android.opengl.GLSurfaceView;
 import android.opengl.GLUtils;
 
@@ -32,13 +33,20 @@ final class GlRenderer implements GLSurfaceView.Renderer, Gfx3D {
     private int program, generation, whiteTex, uTime, uGrade, uLightMVP, uShadow, uShadowOn;
     private int shadowProg, brightProg, blurProg, compProg, sMVP, sTime, sTex, sCut, quad;
     private int shadowFbo, shadowTex, sceneFbo, sceneTex, sceneDepth, bloomW, bloomH, screenW = 1, screenH = 1, sizeW, sizeH;
+    /** Antialiasing (OpenGL ES 3): la scena si disegna su una superficie a più campioni per pixel, poi si riduce su sceneTex. */
+    private int msFbo, msColor, msDepth, samples;
+    private boolean es3, noMsaa;
+    /** Tempo medio di un fotogramma e da quanto tempo si misura: se il telefono non regge, l'antialiasing si spegne. */
+    private float frameAvg, frameClock;
     private final int[] bloomFbo = new int[2], bloomTex = new int[2];
     private boolean highp, depth24;
     private final float[] light = new float[16], lmvp = new float[16];
     private float fogR, fogG, fogB, gradeR = 1, gradeG = 1, gradeB = 1, time;
-    private int uMVP, uMV, uTint, uAlpha, uEmissive, uFog, uFogColor, uOpaque, uCut, uTex, uLightV, uUpV, uSpec, uFuzz;
+    private int uMVP, uModel, uTint, uAlpha, uEmissive, uFog, uFogColor, uOpaque, uCut, uTex, uSpec, uFuzz;
+    private int uEye, uEyeV, uKind, uMetal, uA2C, uField, uEnv, uNoise;
+    private float eyeX, eyeY, eyeZ;
     private final int[] textures = new int[Img.COUNT];
-    private final float[] view = new float[16], vp = new float[16], mvp = new float[16], mv = new float[16], ident = Mat4.identity();
+    private final float[] view = new float[16], vp = new float[16], mvp = new float[16], ident = Mat4.identity();
     private float fogStart, fogEnd, fogMax, aspect = 2f;
     private long last;
     /** Messaggio da mostrare a schermo se la grafica 3D non riesce a partire. */
@@ -67,6 +75,8 @@ final class GlRenderer implements GLSurfaceView.Renderer, Gfx3D {
         GLES20.glGetShaderPrecisionFormat(GLES20.GL_FRAGMENT_SHADER, GLES20.GL_HIGH_FLOAT, range, 0, prec, 0);
         highp = prec[0] >= 16;
         depth24 = String.valueOf(GLES20.glGetString(GLES20.GL_EXTENSIONS)).contains("GL_OES_depth24");
+        es3 = String.valueOf(GLES20.glGetString(GLES20.GL_VERSION)).startsWith("OpenGL ES 3");
+        msFbo = 0;
         quad = makeQuad();
         sizeW = sizeH = 0;
         shadowFbo = sceneFbo = 0;                      // quelle di prima sono sparite con la vecchia superficie
@@ -90,6 +100,15 @@ final class GlRenderer implements GLSurfaceView.Renderer, Gfx3D {
         float dt = last == 0 ? 0 : (now - last) / 1e9f;
         last = now;
         host.step(world, dt);
+        if (msFbo != 0 && dt > 0f && dt < 0.5f) {               // sotto i 45 fotogrammi al secondo per un po': via i campioni in più
+            frameClock += dt;
+            frameAvg += (dt - frameAvg) * Math.min(1f, dt * 1.5f);
+            if (frameClock > 6f && frameAvg > 1f / 45f) {
+                noMsaa = true;
+                sizeW = sizeH = 0;
+                makeTargets(screenW, screenH);
+            }
+        }
         if (program == 0) {
             GLES20.glClearColor(0.745f, 0.847f, 0.933f, 1f);
             GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT | GLES20.GL_DEPTH_BUFFER_BIT);
@@ -126,6 +145,10 @@ final class GlRenderer implements GLSurfaceView.Renderer, Gfx3D {
     public void begin(float[] view, float[] proj, float fogR, float fogG, float fogB, float fogStart, float fogEnd, float fogMax) {
         System.arraycopy(view, 0, this.view, 0, 16);
         Mat4.mul(vp, proj, view);
+        float tx = view[12], ty = view[13], tz = view[14];          // occhio della camera nel mondo
+        eyeX = -(view[0] * tx + view[1] * ty + view[2] * tz);
+        eyeY = -(view[4] * tx + view[5] * ty + view[6] * tz);
+        eyeZ = -(view[8] * tx + view[9] * ty + view[10] * tz);
         GlShaders.lightMatrix(view, light);
         this.fogR = fogR;
         this.fogG = fogG;
@@ -174,11 +197,19 @@ final class GlRenderer implements GLSurfaceView.Renderer, Gfx3D {
         boolean post = sceneFbo != 0 && brightProg != 0 && blurProg != 0 && compProg != 0;
         boolean shadows = post && highp && shadowFbo != 0 && shadowProg != 0;
         if (shadows) shadowPass();
-        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, post ? sceneFbo : 0);
+        boolean ms = post && msFbo != 0;
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, ms ? msFbo : post ? sceneFbo : 0);
         GLES20.glViewport(0, 0, screenW, screenH);
         GLES20.glClearColor(0.745f, 0.847f, 0.933f, 1f);
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT | GLES20.GL_DEPTH_BUFFER_BIT);
-        mainPass(shadows);
+        mainPass(shadows, ms);
+        if (ms) {                                              // dai campioni ai pixel; la profondità non serve più
+            GLES30.glBindFramebuffer(GLES30.GL_READ_FRAMEBUFFER, msFbo);
+            GLES30.glBindFramebuffer(GLES30.GL_DRAW_FRAMEBUFFER, sceneFbo);
+            GLES30.glBlitFramebuffer(0, 0, screenW, screenH, 0, 0, screenW, screenH, GLES20.GL_COLOR_BUFFER_BIT, GLES20.GL_NEAREST);
+            GLES30.glInvalidateFramebuffer(GLES30.GL_READ_FRAMEBUFFER, 2, MS_DISCARD, 0);
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, sceneFbo);
+        }
         if (post) postPass();
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0);
         for (int i = 0; i < nOps; i++) ops[i].m = null;
@@ -219,13 +250,21 @@ final class GlRenderer implements GLSurfaceView.Renderer, Gfx3D {
         }
     }
 
-    private void mainPass(boolean shadows) {
+    private static final int[] MS_DISCARD = {GLES20.GL_COLOR_ATTACHMENT0, GLES20.GL_DEPTH_ATTACHMENT};
+
+    /** Prima gli oggetti opachi (e lo sfondo), poi quelli trasparenti nell'ordine in cui sono arrivati. */
+    private void mainPass(boolean shadows, boolean ms) {
         GLES20.glUseProgram(program);
         attribs(31);
-        float[] v = view;
-        // sole e "alto" nello spazio della camera (parte rotatoria della matrice di vista)
-        GLES20.glUniform3f(uLightV, v[0] * LX + v[4] * LY + v[8] * LZ, v[1] * LX + v[5] * LY + v[9] * LZ, v[2] * LX + v[6] * LY + v[10] * LZ);
-        GLES20.glUniform3f(uUpV, v[4], v[5], v[6]);
+        GLES20.glUniform3f(uEye, eyeX, eyeY, eyeZ);
+        GLES20.glUniform3f(uEyeV, eyeX, eyeY, eyeZ);
+        GLES20.glUniform1f(uA2C, ms ? 1f : 0f);
+        GLES20.glUniform1i(uEnv, 2);
+        GLES20.glUniform1i(uNoise, 3);
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE2);
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texture(com.valeriodipaolo.footballgame.core.Img.R3S_SKY));
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE3);
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texture(com.valeriodipaolo.footballgame.core.Img.FX_NOISE));
         GLES20.glUniform3f(uFogColor, fogR, fogG, fogB);
         GLES20.glUniform3f(uGrade, gradeR, gradeG, gradeB);
         GLES20.glUniform1f(uTime, time);
@@ -237,33 +276,35 @@ final class GlRenderer implements GLSurfaceView.Renderer, Gfx3D {
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
         GLES20.glDisable(GLES20.GL_BLEND);
         GLES20.glDepthMask(true);
-        for (int i = 0; i < nOps; i++) {
-            Op o = ops[i];
-            Mesh m = o.m;
-            if (o.back) {
-                GLES20.glDisable(GLES20.GL_DEPTH_TEST);
-                GLES20.glDepthMask(false);
-                Mat4.mul(mv, view, ident);
-                submit(m, ident, ident, 1, 1, 1, 1, 1, false);
-                GLES20.glDepthMask(true);
-                GLES20.glEnable(GLES20.GL_DEPTH_TEST);
-                continue;
-            }
-            Mat4.mul(mvp, vp, o.model);
-            Mat4.mul(mv, view, o.model);
-            Mat4.mul(lmvp, light, o.model);
-            GLES20.glUniformMatrix4fv(uLightMVP, 1, false, lmvp, 0);
-            if (m.blend) {
+        for (int pass = 0; pass < 2; pass++) {
+            if (pass == 1) {
                 GLES20.glEnable(GLES20.GL_BLEND);
                 GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA);
                 GLES20.glDepthMask(false);
             }
-            submit(m, mvp, o.model, o.r, o.g, o.b, o.a, o.em, m.fog);
-            if (m.blend) {
-                GLES20.glDisable(GLES20.GL_BLEND);
-                GLES20.glDepthMask(true);
+            for (int i = 0; i < nOps; i++) {
+                Op o = ops[i];
+                Mesh m = o.m;
+                if (m.blend != (pass == 1)) continue;
+                if (o.back) {
+                    GLES20.glDisable(GLES20.GL_DEPTH_TEST);
+                    GLES20.glDepthMask(false);
+                    submit(m, ident, ident, 1, 1, 1, 1, 1, false);
+                    GLES20.glDepthMask(true);
+                    GLES20.glEnable(GLES20.GL_DEPTH_TEST);
+                    continue;
+                }
+                Mat4.mul(mvp, vp, o.model);
+                Mat4.mul(lmvp, light, o.model);
+                GLES20.glUniformMatrix4fv(uLightMVP, 1, false, lmvp, 0);
+                boolean a2c = ms && m.cutout && pass == 0;
+                if (a2c) GLES20.glEnable(GLES20.GL_SAMPLE_ALPHA_TO_COVERAGE);
+                submit(m, mvp, o.model, o.r, o.g, o.b, o.a, o.em, m.fog);
+                if (a2c) GLES20.glDisable(GLES20.GL_SAMPLE_ALPHA_TO_COVERAGE);
             }
         }
+        GLES20.glDisable(GLES20.GL_BLEND);
+        GLES20.glDepthMask(true);
     }
 
     /** Bagliore: parti luminose rimpicciolite e sfocate; poi tutto insieme sullo schermo con la correzione colore. */
@@ -313,7 +354,15 @@ final class GlRenderer implements GLSurfaceView.Renderer, Gfx3D {
             GLES20.glDeleteTextures(3, new int[] {sceneTex, bloomTex[0], bloomTex[1]}, 0);
             GLES20.glDeleteRenderbuffers(1, new int[] {sceneDepth}, 0);
         }
-        t = target(w, h, depth24 ? 0x81A6 : GLES20.GL_DEPTH_COMPONENT16, GLES20.GL_LINEAR);
+        if (msFbo != 0) {
+            GLES20.glDeleteFramebuffers(1, new int[] {msFbo}, 0);
+            GLES20.glDeleteRenderbuffers(2, new int[] {msColor, msDepth}, 0);
+            msFbo = 0;
+        }
+        if (es3 && !noMsaa) makeMultisample(w, h);
+        frameClock = 0f;
+        frameAvg = 1f / 60f;
+        t = target(w, h, msFbo != 0 ? 0 : depth24 ? 0x81A6 : GLES20.GL_DEPTH_COMPONENT16, GLES20.GL_LINEAR);
         sceneFbo = t[0];
         sceneTex = t[1];
         sceneDepth = t[2];
@@ -328,12 +377,42 @@ final class GlRenderer implements GLSurfaceView.Renderer, Gfx3D {
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0);
     }
 
+    /** Superficie con 4 campioni per pixel (colore e profondità); se il telefono non la accetta si resta senza antialiasing. */
+    private void makeMultisample(int w, int h) {
+        while (GLES20.glGetError() != GLES20.GL_NO_ERROR) { }
+        int[] max = new int[1];
+        GLES20.glGetIntegerv(GLES30.GL_MAX_SAMPLES, max, 0);
+        samples = Math.min(4, max[0]);
+        if (samples < 2) return;
+        int[] rb = new int[2], fb = new int[1];
+        GLES20.glGenRenderbuffers(2, rb, 0);
+        GLES20.glBindRenderbuffer(GLES20.GL_RENDERBUFFER, rb[0]);
+        GLES30.glRenderbufferStorageMultisample(GLES20.GL_RENDERBUFFER, samples, GLES30.GL_RGBA8, w, h);
+        GLES20.glBindRenderbuffer(GLES20.GL_RENDERBUFFER, rb[1]);
+        GLES30.glRenderbufferStorageMultisample(GLES20.GL_RENDERBUFFER, samples, GLES30.GL_DEPTH_COMPONENT24, w, h);
+        GLES20.glGenFramebuffers(1, fb, 0);
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, fb[0]);
+        GLES20.glFramebufferRenderbuffer(GLES20.GL_FRAMEBUFFER, GLES20.GL_COLOR_ATTACHMENT0, GLES20.GL_RENDERBUFFER, rb[0]);
+        GLES20.glFramebufferRenderbuffer(GLES20.GL_FRAMEBUFFER, GLES20.GL_DEPTH_ATTACHMENT, GLES20.GL_RENDERBUFFER, rb[1]);
+        boolean ok = GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER) == GLES20.GL_FRAMEBUFFER_COMPLETE && GLES20.glGetError() == GLES20.GL_NO_ERROR;
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0);
+        if (!ok) {
+            GLES20.glDeleteFramebuffers(1, fb, 0);
+            GLES20.glDeleteRenderbuffers(2, rb, 0);
+            return;
+        }
+        msFbo = fb[0];
+        msColor = rb[0];
+        msDepth = rb[1];
+    }
+
     /** Texture di colore con (se depthFormat != 0) la sua profondità; {0,...} se il telefono non la accetta. */
     private int[] target(int w, int h, int depthFormat, int filter) {
         int[] id = new int[3];
         GLES20.glGenTextures(1, id, 1);
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, id[1]);
-        GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, w, h, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, null);
+        // con ES 3 il formato esplicito RGBA8, identico a quello dei campioni: la riduzione dell'antialiasing lo richiede
+        GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, es3 ? GLES30.GL_RGBA8 : GLES20.GL_RGBA, w, h, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, null);
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, filter);
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, filter);
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE);
@@ -373,7 +452,10 @@ final class GlRenderer implements GLSurfaceView.Renderer, Gfx3D {
         GLES20.glVertexAttribPointer(A_SWAY, 1, GLES20.GL_FLOAT, false, stride, 44);
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, m.tex < 0 ? whiteTex : texture(m.tex));
         GLES20.glUniformMatrix4fv(uMVP, 1, false, mvpM, 0);
-        GLES20.glUniformMatrix4fv(uMV, 1, false, mv, 0);
+        GLES20.glUniformMatrix4fv(uModel, 1, false, model, 0);
+        GLES20.glUniform1f(uKind, m.kind);
+        GLES20.glUniform1f(uMetal, m.metal);
+        if (m.field != null) GLES20.glUniform4f(uField, m.field[0], m.field[1], m.field[2], m.field[3]);
         GLES20.glUniform4f(uTint, r, g, b, 1f);
         GLES20.glUniform1f(uAlpha, a);
         GLES20.glUniform1f(uEmissive, emissive);
@@ -505,9 +587,15 @@ final class GlRenderer implements GLSurfaceView.Renderer, Gfx3D {
         uTime = GLES20.glGetUniformLocation(p, "uTime");
         uGrade = GLES20.glGetUniformLocation(p, "uGrade");
         uMVP = GLES20.glGetUniformLocation(p, "uMVP");
-        uMV = GLES20.glGetUniformLocation(p, "uMV");
-        uLightV = GLES20.glGetUniformLocation(p, "uLightV");
-        uUpV = GLES20.glGetUniformLocation(p, "uUpV");
+        uModel = GLES20.glGetUniformLocation(p, "uModel");
+        uEye = GLES20.glGetUniformLocation(p, "uEye");
+        uEyeV = GLES20.glGetUniformLocation(p, "uEyeV");
+        uKind = GLES20.glGetUniformLocation(p, "uKind");
+        uMetal = GLES20.glGetUniformLocation(p, "uMetal");
+        uA2C = GLES20.glGetUniformLocation(p, "uA2C");
+        uField = GLES20.glGetUniformLocation(p, "uField");
+        uEnv = GLES20.glGetUniformLocation(p, "uEnv");
+        uNoise = GLES20.glGetUniformLocation(p, "uNoise");
         uSpec = GLES20.glGetUniformLocation(p, "uSpec");
         uFuzz = GLES20.glGetUniformLocation(p, "uFuzz");
         uCut = GLES20.glGetUniformLocation(p, "uCut");

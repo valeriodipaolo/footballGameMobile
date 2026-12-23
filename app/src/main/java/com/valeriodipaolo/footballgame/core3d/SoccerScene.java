@@ -8,7 +8,7 @@ import com.valeriodipaolo.footballgame.core.Img;
  * l'alto dello schermo, e la levetta in avanti porta verso la porta delle scimmie.
  */
 public final class SoccerScene {
-    private Mesh sky, mountains, savanna, pitchMesh, lines, boards, posts, net, goal, ball, ring, marker, flood, lamps, mound;
+    private Mesh sky, mountains, savanna, pitchMesh, lines, boards, posts, net, goal, ball, ring, marker, flood, lamps, mound, blob;
     private Mesh[] trees;
     private float[][] treePos, moundPos;
     private SoccerModels.Monkey mk;
@@ -47,6 +47,7 @@ public final class SoccerScene {
         flood = SoccerModels.floodlight();
         lamps = SoccerModels.floodLamps();
         mound = SoccerModels.mound(5);
+        blob = SoccerModels.blob();
         mk = Creatures.build(s.foe);
         builtFoe = s.foe;
         for (int i = 0; i < Soccer.MAX; i++) heroes[i] = i < s.N ? new HeroModel() : null;
@@ -104,9 +105,10 @@ public final class SoccerScene {
         float[] id = ident;
         g.draw(savanna, id, 1, 1, 1, 1, 0);
         g.draw(pitchMesh, id, 1, 1, 1, 1, 0);
-        g.draw(lines, id, 1, 1, 1, 1, 0.35f);
+        g.draw(lines, id, 1, 1, 1, 1, 0f);
         g.draw(boards, id, 1, 1, 1, 1, 0);
         g.draw(posts, id, 1, 1, 1, 1, 0);
+        g.draw(net, id, 1, 1, 1, 0.6f, 0);                                    // trasparente: prima delle reti delle porte, che le stanno davanti
         for (int sgn = -1; sgn <= 1; sgn += 2) {
             Mat4.setIdentity(m);
             Mat4.translate(m, 0, 0, sgn * s.HZ);
@@ -144,6 +146,28 @@ public final class SoccerScene {
         boolean monkeysWin = party && (s.phase == Soccer.END ? winner == Soccer.MONKEYS : s.bz < 0);
         for (int i = 0; i < s.N; i++) drawRobot(g, s, s.p[i], heroes[i], robotsWin, monkeysWin);
         for (int i = 0; i < s.N; i++) drawMonkey(g, s, s.p[s.N + i], monkeysWin, robotsWin);
+        // ombre di contatto: dove il corpo toglie il cielo al prato (sotto i piedi e la pancia), oltre all'ombra del sole
+        for (int i = 0; i < 2 * s.N; i++) {
+            Soccer.P q = s.p[i];
+            float a = 0.62f * clamp01(1f - q.y / 0.9f);
+            if (a <= 0.01f) continue;
+            boolean robot = q.team == Soccer.ROBOTS;
+            Mat4.setIdentity(m);
+            Mat4.translate(m, q.x, 0.014f, q.z);
+            Mat4.rotateY(m, q.yaw);
+            if (robot) Mat4.scale(m, 0.36f, 1, 0.36f); else Mat4.scale(m, 0.34f, 1, 0.58f);
+            g.draw(blob, m, 1, 1, 1, a, 0);
+        }
+        {
+            float hb = Math.max(0f, s.by - Soccer.BR), a = 0.7f * clamp01(1f - hb / 1.2f);
+            if (a > 0.01f) {
+                Mat4.setIdentity(m);
+                Mat4.translate(m, s.bx, 0.016f, s.bz);
+                float r = Soccer.BR * (1.3f + hb * 0.8f);
+                Mat4.scale(m, r, 1, r);
+                g.draw(blob, m, 1, 1, 1, a, 0);
+            }
+        }
 
         Soccer.P c = s.owner == 0 ? s.p[0] : s.controlled();                   // col pallone in mano al portiere si guida lui
         if (s.phase == Soccer.PLAY || s.phase == Soccer.KICKOFF) {
@@ -173,7 +197,6 @@ public final class SoccerScene {
         g.draw(ball, mb, 1, 1, 1, 1, 0.05f);
         fx.draw(g, id);
 
-        g.draw(net, id, 1, 1, 1, 1, 0);
         g.end();
     }
 

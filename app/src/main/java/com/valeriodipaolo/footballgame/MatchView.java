@@ -38,6 +38,26 @@ final class MatchView extends FrameLayout {
         gl = new GLSurfaceView(ctx);
         gl.setEGLContextClientVersion(2);
         gl.setEGLConfigChooser(8, 8, 8, 0, 24, 0);
+        // OpenGL ES 3 dove c'è (quasi tutti i telefoni): permette l'antialiasing vero; altrimenti ES 2 come prima
+        gl.setEGLContextFactory(new GLSurfaceView.EGLContextFactory() {
+            @Override
+            public javax.microedition.khronos.egl.EGLContext createContext(javax.microedition.khronos.egl.EGL10 egl,
+                    javax.microedition.khronos.egl.EGLDisplay display, javax.microedition.khronos.egl.EGLConfig config) {
+                final int clientVersion = 0x3098;                     // EGL_CONTEXT_CLIENT_VERSION
+                javax.microedition.khronos.egl.EGLContext c = egl.eglCreateContext(display, config, javax.microedition.khronos.egl.EGL10.EGL_NO_CONTEXT,
+                        new int[] {clientVersion, 3, javax.microedition.khronos.egl.EGL10.EGL_NONE});
+                if (c != null && c != javax.microedition.khronos.egl.EGL10.EGL_NO_CONTEXT) return c;
+                egl.eglGetError();                                    // via l'errore del tentativo con ES 3
+                return egl.eglCreateContext(display, config, javax.microedition.khronos.egl.EGL10.EGL_NO_CONTEXT,
+                        new int[] {clientVersion, 2, javax.microedition.khronos.egl.EGL10.EGL_NONE});
+            }
+
+            @Override
+            public void destroyContext(javax.microedition.khronos.egl.EGL10 egl, javax.microedition.khronos.egl.EGLDisplay display,
+                    javax.microedition.khronos.egl.EGLContext context) {
+                egl.eglDestroyContext(display, context);
+            }
+        });
         gl.setPreserveEGLContextOnPause(true);
         AndroidPainter.init(ctx);
         renderer = new GlRenderer(match, this);

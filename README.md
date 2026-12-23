@@ -1,6 +1,6 @@
 # footballGameMobile
 
-Gioco di calcetto 3D per Android (nome provvisorio: **Calcetto Savana**), scritto in Java nativo con OpenGL ES 2.0, senza librerie esterne.
+Gioco di calcetto 3D per Android (nome provvisorio: **Calcetto Savana**), scritto in Java nativo con OpenGL ES (3.0 dove c'è, altrimenti 2.0), senza librerie esterne.
 Nasce dal livello 48 (calcetto) di [platformGameMobile](https://github.com/valeriodipaolo/platformGameMobile).
 
 ## La partita
@@ -62,16 +62,26 @@ Nasce dal livello 48 (calcetto) di [platformGameMobile](https://github.com/valer
   con il suo scheletro (spalle, anche, collo, coda) e proporzioni; la pelliccia ha uno shader con luce morbida e bordo chiaro.
 - `core3d/FoeModels.java`, `MeshBuilder.java`, `Mesh.java`, `Mat4.java` — attrezzi di modellazione e matrici.
 - `core3d/Hud.java` — menu dei campi e delle squadre, tabellone, joystick, tre tasti, schermata finale. `core/Controls.java` — posizione dei tasti.
-- `GlRenderer.java` (OpenGL con ombre e bagliore), `MatchView.java` (tocchi), `MainActivity.java`, `AndroidPainter.java`, `AndroidSave.java`.
+- `GlRenderer.java` e `core3d/GlShaders.java` — la grafica: luce fisica in spazio lineare (sole di metà pomeriggio con ombre
+  vere e lunghe, cielo e terra che illuminano, riflessi GGX con Fresnel e il cielo riflesso sulle superfici lucide, cromo dei
+  cyborg), occlusione vicino al terreno e ombre di contatto sotto giocatori e pallone; prato con due letture della texture
+  mescolate dal rumore (niente quadretti ripetuti), chiazze secche, usura davanti alle porte, strisce del taglio che cambiano
+  con lo sguardo e fili fitti da vicino; linee dipinte sull'erba; sabbia variata; reti a maglie con la trasparenza (da lontano
+  un velo, non righe spezzate); pelliccia a ciocche. Antialiasing a 4 campioni con OpenGL ES 3 (anche sul fogliame), che si
+  spegne da solo se il telefono scende sotto i 45 fotogrammi al secondo; bagliore, tono filmico e correzione colore.
+- `MatchView.java` (tocchi), `MainActivity.java`, `AndroidPainter.java`, `AndroidSave.java`.
 - `app/src/main/res/drawable-nodpi` — texture e immagini dell'interfaccia (prese da platformGameMobile).
-- `tools/gen_icon.py` — icona dell'app; `tools/gen_buttons.py` — i tre tasti rotondi.
+- `tools/gen_icon.py` — icona dell'app; `tools/gen_buttons.py` — i tre tasti rotondi; `tools/gen_textures.py` — rumore, maglia di rete e ombra di contatto (`fx_*.png`).
 
 ## Controlli al PC
 
 - `tools/preview/check.sh` — controlli automatici sulla logica (partite intere col pilota automatico nei due campi e contro
   tutte le squadre, difficoltà crescente, sblocchi, tiri,
   passaggi, portieri, tackle, tempo di ripresa del dribbling, disposizione in campo).
-- `tools/preview/scenes.sh` — schermate (menu, partite nei due campi e contro le altre squadre, con l'interfaccia) in `build/preview`, disegnate da un renderer software.
+- `tools/glview/glview.sh` — anteprima fedele: registra le scene (menu, partite nei quattro campi, le cinque squadre, primi
+  piani) e le ridisegna in WebGL con gli stessi shader e la stessa sequenza di passate del telefono (Chromium senza schermo,
+  con Playwright); immagini in `build/glview`.
+- `tools/preview/scenes.sh` — schermate veloci in `build/preview`, disegnate da un renderer software (approssimato).
 
 ## Build
 

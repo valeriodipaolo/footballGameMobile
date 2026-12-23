@@ -1,0 +1,89 @@
+import com.valeriodipaolo.footballgame.core.Img;
+import com.valeriodipaolo.footballgame.core3d.Foes;
+import com.valeriodipaolo.footballgame.core3d.Hud;
+import com.valeriodipaolo.footballgame.core3d.Match;
+import com.valeriodipaolo.footballgame.core3d.Soccer;
+import com.valeriodipaolo.footballgame.core3d.SoccerScene;
+
+import java.awt.Graphics2D;
+import java.awt.image.BufferedImage;
+import java.io.File;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
+/**
+ * Prepara i fotogrammi per l'anteprima fedele: gioca le partite col pilota automatico e, agli istanti scelti, registra la
+ * scena (GlDump: nome.json + nome.bin) e disegna l'interfaccia su un livello trasparente (nome_hud.png).
+ * java Frames <cartella PNG> <cartella di uscita> <larghezza> <altezza> [nomi...]
+ * Nomi: menu, m<campo>_<0|1|2> (calcio d'inizio, 6 s, 20 s), foe<1..4>, close<squadra> (primo piano).
+ */
+public class Frames {
+    static int W, H;
+
+    static void hud(Match m, File out, String name, boolean[] pressed) throws Exception {
+        BufferedImage img = new BufferedImage(W, H, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g2 = img.createGraphics();
+        new Hud().draw(m, new Shot.Java2DPainter(g2), W, H, false, 0, 0, pressed, null);
+        g2.dispose();
+        javax.imageio.ImageIO.write(img, "png", new File(out, name + "_hud.png"));
+    }
+
+    static void dump(Match m, SoccerScene scene, GlDump g, File out, String name, boolean[] pressed, boolean withHud) throws Exception {
+        scene.render(m.soccer, g, W / (float) H);
+        g.write(out, name);
+        if (withHud) hud(m, out, name, pressed);
+        else new File(out, name + "_hud.png").delete();
+    }
+
+    /** Gioca col pilota automatico fino a t secondi, disegnando la scena (la camera segue il pallone, gli effetti avanzano). */
+    static void play(Match m, SoccerScene scene, GlDump g, float t) {
+        int n = 0;
+        while (m.soccer.time < t) {
+            m.setInput(0, 0, false, false, false);
+            m.update(1f / 120f);
+            if (++n % 4 == 0) scene.render(m.soccer, g, W / (float) H);
+        }
+    }
+
+    public static void main(String[] a) throws Exception {
+        File res = new File(a[0]), out = new File(a[1]);
+        W = Integer.parseInt(a[2]);
+        H = Integer.parseInt(a[3]);
+        out.mkdirs();
+        for (int i = 0; i < Img.COUNT; i++) Shot.tex[i] = javax.imageio.ImageIO.read(new File(res, Img.NAMES[i] + ".png"));
+        List<String> names = new ArrayList<>(Arrays.asList(a).subList(4, a.length));
+        if (names.isEmpty()) names.addAll(Arrays.asList("menu", "m0_0", "m0_1", "m0_2", "m3_1", "m2_1", "foe1", "foe2", "foe3", "foe4", "close0", "close2"));
+        GlDump g = new GlDump();
+        for (String name : names) {
+            Match m = new Match(new Shot.Mem());
+            SoccerScene scene = new SoccerScene();
+            if (name.equals("menu")) {
+                dump(m, scene, g, out, name, null, true);
+            } else if (name.startsWith("m")) {
+                int lv = name.charAt(1) - '0', k = name.charAt(3) - '0';
+                m.start(lv);
+                m.soccer.autopilot = true;
+                play(m, scene, g, new float[] {0.5f, 6f, 20f}[k]);
+                dump(m, scene, g, out, name, k == 1 ? new boolean[] {false, true, false} : null, true);
+            } else if (name.startsWith("foe")) {
+                int f = name.charAt(3) - '0';
+                m.start(f % 2, f);
+                m.soccer.autopilot = true;
+                play(m, scene, g, 5f);
+                dump(m, scene, g, out, name, null, true);
+            } else if (name.startsWith("close")) {                    // primo piano: un robot e un avversario al calcio d'inizio
+                int f = name.charAt(5) - '0';
+                m.start(0, f);
+                play(m, scene, g, 0.3f);
+                Soccer s = m.soccer;
+                Soccer.P r = s.p[s.ST_I], k = s.p[s.N + s.ST_I];
+                k.x = r.x + 1.3f; k.z = r.z + 1.7f; k.yaw = (float) Math.PI;    // l'avversario davanti al robot, a un passo
+                scene.render(s, g, W / (float) H);
+                float cx = (r.x + k.x) * 0.5f, cz = (r.z + k.z) * 0.5f;
+                scene.fixedCam = new float[] {cx + 3.2f, 1.6f, cz - 4.5f, cx, 0.6f, cz};
+                dump(m, scene, g, out, name, null, false);
+            } else System.out.println("scena sconosciuta: " + name);
+        }
+    }
+}

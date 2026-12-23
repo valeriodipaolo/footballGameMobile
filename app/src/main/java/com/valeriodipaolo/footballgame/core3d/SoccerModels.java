@@ -190,22 +190,43 @@ final class SoccerModels {
     /** Rete di una porta (deformabile: i vertici restano in memoria e cambiano a ogni fotogramma quando la rete si muove). */
     static Mesh goalNet(Soccer f) {
         MeshBuilder b = new MeshBuilder();
-        b.color(214, 216, 218);
-        float gw = f.GW + 0.05f, gh = f.GH, gd = f.GD, st = 0.16f, w = 0.012f;
-        for (float x = -gw; x <= gw + 1e-3f; x += st) {
-            strandSeg(b, x, 0, gd, x, gh * 0.85f, gd, w);                                   // fondo
-            strandSeg(b, x, gh, 0.02f, x, gh * 0.85f, gd, w);                                // tetto
-        }
-        for (float y = 0; y <= gh * 0.85f + 1e-3f; y += st) strandSeg(b, -gw, y, gd, gw, y, gd, w);
-        for (float z = 0.02f; z <= gd + 1e-3f; z += st) strandSeg(b, -gw, gh - (gh * 0.15f) * z / gd, z, gw, gh - (gh * 0.15f) * z / gd, z, w);
+        b.color(222, 224, 226);
+        float gw = f.GW + 0.05f, gh = f.GH, gd = f.GD, low = gh * 0.85f;
+        // teli a maglie (texture con la trasparenza): fondo, tetto inclinato e i due fianchi, divisi in riquadri piccoli
+        // perché la rete si possa gonfiare dove entra il pallone
+        netPanel(b, -gw, 0, gd, gw, 0, gd, -gw, low, gd, 0, 0, -1, 0.16f);                       // fondo
+        netPanel(b, -gw, gh, 0.02f, gw, gh, 0.02f, -gw, low, gd, 0, -1, 0, 0.16f);               // tetto
         for (int s = -1; s <= 1; s += 2) {
             float x = s * gw;
-            for (float z = 0.02f; z <= gd + 1e-3f; z += st) strandSeg(b, x, 0, z, x, gh - (gh * 0.15f) * z / gd, z, w);
-            for (float y = 0; y <= gh + 1e-3f; y += st) strandSeg(b, x, y, 0.02f, x, Math.min(y, gh * 0.85f), gd, w);
+            int nz = Math.max(1, Math.round((gd - 0.02f) / 0.16f)), ny = Math.max(1, Math.round(gh / 0.16f));
+            for (int i = 0; i < nz; i++) for (int j = 0; j < ny; j++) {
+                float z0 = 0.02f + (gd - 0.02f) * i / nz, z1 = 0.02f + (gd - 0.02f) * (i + 1) / nz;
+                float t0 = gh - 0.15f * gh * (z0 - 0.02f) / (gd - 0.02f), t1 = gh - 0.15f * gh * (z1 - 0.02f) / (gd - 0.02f);
+                float y00 = t0 * j / ny, y01 = t0 * (j + 1) / ny, y10 = t1 * j / ny, y11 = t1 * (j + 1) / ny;
+                b.quad(x, y00, z0, x, y10, z1, x, y11, z1, x, y01, z0, -s, 0, 0, z0 / 0.16f, y01 / 0.16f, z1 / 0.16f, y00 / 0.16f);
+            }
         }
-        Mesh m = plain(b, 0f, 8f);
+        Mesh m = b.build(Img.FX_NET, true, true);
+        m.kind = Mesh.KIND_NET;
         m.castShadow = false;
         return m;
+    }
+
+    /** Telo di rete dal vertice a, lungo il lato a-b e il lato a-c, diviso in riquadri di circa cell metri (una maglia ciascuno). */
+    private static void netPanel(MeshBuilder b, float ax, float ay, float az, float bx, float by, float bz, float cx, float cy, float cz,
+                                 float nx, float ny, float nz, float cell) {
+        float ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx - ax, vy = cy - ay, vz = cz - az;
+        float lu = (float) Math.sqrt(ux * ux + uy * uy + uz * uz), lv = (float) Math.sqrt(vx * vx + vy * vy + vz * vz);
+        int nu = Math.max(1, Math.round(lu / cell)), nv = Math.max(1, Math.round(lv / cell));
+        float su = lu / cell / nu, sv = lv / cell / nv;
+        for (int i = 0; i < nu; i++) for (int j = 0; j < nv; j++) {
+            float i0 = i / (float) nu, i1 = (i + 1) / (float) nu, j0 = j / (float) nv, j1 = (j + 1) / (float) nv;
+            b.quad(ax + ux * i0 + vx * j0, ay + uy * i0 + vy * j0, az + uz * i0 + vz * j0,
+                    ax + ux * i1 + vx * j0, ay + uy * i1 + vy * j0, az + uz * i1 + vz * j0,
+                    ax + ux * i1 + vx * j1, ay + uy * i1 + vy * j1, az + uz * i1 + vz * j1,
+                    ax + ux * i0 + vx * j1, ay + uy * i0 + vy * j1, az + uz * i0 + vz * j1,
+                    nx, ny, nz, i * su, (j + 1) * sv, (i + 1) * su, j * sv);
+        }
     }
 
     /** Sponde: pannelli alti poco meno di un metro tutto attorno, con la luce delle porte libera. */
@@ -232,9 +253,9 @@ final class SoccerModels {
     private static void panel(MeshBuilder b, float a0, float a1, float c, boolean alongX, float h, float th, int n) {
         float len = a1 - a0, mid = (a0 + a1) / 2;
         boolean blue = (n & 1) == 0;
-        if (blue) b.color(26, 92, 170); else b.color(240, 236, 226);
+        if (blue) b.color(28, 72, 140); else b.color(226, 223, 214);
         if (alongX) b.box(mid, h * 0.5f, c, len - 0.02f, h, th); else b.box(c, h * 0.5f, mid, th, h, len - 0.02f);
-        b.color(250, 196, 40);                                          // fascia gialla
+        b.color(222, 172, 44);                                          // fascia gialla
         if (alongX) b.box(mid, h * 0.62f, c, len - 0.02f, 0.1f, th + 0.01f); else b.box(c, h * 0.62f, mid, th + 0.01f, 0.1f, len - 0.02f);
         b.color(40, 44, 50);                                            // bordo in alto e zoccolo
         if (alongX) { b.box(mid, h + 0.02f, c, len, 0.05f, th + 0.03f); b.box(mid, 0.04f, c, len, 0.08f, th + 0.02f); }
@@ -256,15 +277,15 @@ final class SoccerModels {
     /** Rete della recinzione; il lato vicino alla camera (dietro la porta dei robot) resta senza, per vedere bene il campo. */
     static Mesh cageNet(Soccer f) {
         MeshBuilder b = new MeshBuilder();
-        b.color(30, 36, 34);
-        float hx = f.HX + 0.2f, hz = f.HZ + 0.2f, y0 = Soccer.BOARD + 0.05f, top = 4.6f, st = 0.45f, w = 0.012f;
-        for (float x = -hx; x <= hx + 1e-3f; x += st) strand(b, x, y0, hz, x, top, hz, w);
-        for (float z = -hz; z <= hz + 1e-3f; z += st) for (int s = -1; s <= 1; s += 2) strand(b, s * hx, y0, z, s * hx, top, z, w);
-        for (float y = y0; y <= top + 1e-3f; y += st) {
-            strand(b, -hx, y, hz, hx, y, hz, w);
-            for (int s = -1; s <= 1; s += 2) strand(b, s * hx, y, -hz, s * hx, y, hz, w);
-        }
-        Mesh m = plain(b, 0f, 8f);
+        b.color(40, 52, 46);
+        float hx = f.HX + 0.2f, hz = f.HZ + 0.2f, y0 = Soccer.BOARD + 0.05f, top = 4.6f, st = 0.45f;
+        // teli a maglie larghe 45 cm (texture con la trasparenza): da lontano diventano un velo, non righe spezzate
+        float hgt = (top - y0) / st;
+        b.quad(-hx, y0, hz, hx, y0, hz, hx, top, hz, -hx, top, hz, 0, 0, -1, 0, 0, 2 * hx / st, hgt);
+        for (int s = -1; s <= 1; s += 2)
+            b.quad(s * hx, y0, -hz, s * hx, y0, hz, s * hx, top, hz, s * hx, top, -hz, -s, 0, 0, 0, 0, 2 * hz / st, hgt);
+        Mesh m = b.build(Img.FX_NET, true, true);
+        m.kind = Mesh.KIND_NET;
         m.castShadow = false;
         return m;
     }
@@ -290,8 +311,10 @@ final class SoccerModels {
             disc(b, 0, gz - s * 6f * f.SZ, 0.12f, y);
             disc(b, 0, gz - s * 10f * f.SZ, 0.12f, y);
         }
-        Mesh m = b.build(-1, false, true);
+        Mesh m = b.build(Img.R3_GRASS, false, true);
         m.castShadow = false;
+        m.kind = Mesh.KIND_PAINT;
+        m.field = new float[] {f.HX, f.HZ, f.GW, f.AREA};
         return m;
     }
 
@@ -336,6 +359,8 @@ final class SoccerModels {
         }
         Mesh m = b.build(Img.R3_GRASS, false, true);
         m.castShadow = false;
+        m.kind = Mesh.KIND_TURF;
+        m.field = new float[] {f.HX, f.HZ, f.GW, f.AREA};
         return m;
     }
 
@@ -351,6 +376,7 @@ final class SoccerModels {
         }
         Mesh m = b.build(Img.SC_DRY, false, true);
         m.castShadow = false;
+        m.kind = Mesh.KIND_SOIL;
         return m;
     }
 
@@ -436,12 +462,12 @@ final class SoccerModels {
         return m;
     }
 
-    /** Ombra morbida del pallone in volo: un disco scuro. */
+    /** Ombra di contatto: un quadrato a terra (lato 2, centrato) con la macchia scura che sfuma, da scalare sotto chi sta a terra. */
     static Mesh blob() {
         MeshBuilder b = new MeshBuilder();
-        b.colorf(0, 0, 0);
-        disc(b, 0, 0, 1f, 0.015f);
-        Mesh m = b.build(-1, true, true);
+        b.color(255, 255, 255);
+        b.quad(-1, 0, -1, 1, 0, -1, 1, 0, 1, -1, 0, 1, 0, 1, 0, 0, 0, 1, 1);
+        Mesh m = b.build(Img.FX_BLOB, true, true);
         m.castShadow = false;
         return m;
     }
