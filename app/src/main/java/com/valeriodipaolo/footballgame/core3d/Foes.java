@@ -119,8 +119,8 @@ public final class Foes {
                     .traits(0.15f, 0.45f, 0.90f, 0.82f, 1.20f).body(1.1f, 1.00f, 0.28f, 0.31f, -0.06f, 0.59f),
             new Profile(1.14f, 1.12f, 0.07f, 19.5f, 1.7f, 0.45f, 0.8f, 1.00f, 0.55f, 0.15f, 0.95f, 1.05f, 1.20f)       // ghepardi
                     .traits(-0.10f, 0.20f, 0.55f, 1.22f, 0.76f).body(0.85f, 1.25f, 0.28f, 0.38f, -0.10f, 0.61f),
-            new Profile(0.98f, 0.95f, 0.06f, 26.5f, 2.0f, 0.75f, 0.8f, 1.20f, 0.15f, 0.15f, 0.70f, 0.95f, 2.00f)      // rinoceronti
-                    .traits(0.65f, 0.20f, 0.15f, 0.90f, 1.12f).body(3.0f, 0.55f, 0.60f, 1.10f, 0.07f, 2.03f),
+            new Profile(0.98f, 0.95f, 0.06f, 26.5f, 2.0f, 0.75f, 0.8f, 1.20f, 0.15f, 0.15f, 0.70f, 0.95f, 1.45f)      // rinoceronti
+                    .traits(0.65f, 0.20f, 0.15f, 0.90f, 1.12f).body(3.0f, 0.55f, 0.45f, 0.76f, 0.02f, 1.47f),
     };
 
     /** Come giocano i robot comandati dal computer (i compagni del giocatore): i babbuini di una volta, ma ordinati. */

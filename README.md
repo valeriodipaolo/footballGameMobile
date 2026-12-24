@@ -25,7 +25,7 @@ Nasce dal livello 48 (calcetto) di [platformGameMobile](https://github.com/valer
   posizioni e passano in avanti), andamento dell'intensità nel corso della partita (a metà partita un messaggio avvisa:
   "I GHEPARDI SONO STANCHI!"), bravura del portiere; e il corpo: peso (chi spinge chi), agilità (quanto in fretta si gira)
   e ingombro misurato sul modello. Le taglie sono realistiche rispetto ai robot: il babbuino arriva al petto del robot, il
-  rinoceronte è alto 1,7 m al garrese e lungo quasi 4. Si parte dai babbuini; battendo una squadra si sblocca la successiva
+  rinoceronte (il più grosso, ma ridotto perché ci stia in campo) è alto 1,2 m al garrese e lungo 2,7 m, come una tigre. Si parte dai babbuini; battendo una squadra si sblocca la successiva
   su quel campo (chi aveva già battuto le squadre della vecchia scala le trova ancora aperte).
 - Quattro campi, scelti con le schede in cima al menu iniziale (ognuno con le sue otto squadre da sbloccare, su due colonne):
   1. **Campo piccolo**, 3 contro 3: campo 16 x 25 m, porte da 3,6 m; portiere, centrale e punta (quando il centrale sale
