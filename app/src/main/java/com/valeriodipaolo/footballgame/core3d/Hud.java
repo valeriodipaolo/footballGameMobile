@@ -56,12 +56,13 @@ public final class Hud {
         p.image(Img.COIN, ix, iy, isz, isz, false, w.coinOwned ? 1f : w.coinSaved() ? 0.6f : 0.3f);
         p.image(Img.GEM_FULL, ix + isz * 1.25f, iy, isz, isz, false, w.gemOwned ? 1f : w.gemSaved() ? 0.6f : 0.35f);
         p.text(Match.TITLES[w.level] + " - " + Foes.NAMES[w.foe], sw / 2, base - 0.52f * s, 0.3f * s, Painter.ALIGN_CENTER, 0xFFFFE082);
-        float bw = 7.2f * s, bx = sw / 2 - bw / 2, by = base - 0.15f * s;
+        float bw = 8f * s, bx = sw / 2 - bw / 2, by = base - 0.15f * s;
         p.rect(bx, by, bw, 0.9f * s, 0xB0101820);
         p.rect(bx, by, 0.12f * s, 0.9f * s, 0xFF4FC3F7);
         p.rect(bx + bw - 0.12f * s, by, 0.12f * s, 0.9f * s, Foes.COLORS[sc.foe]);
         p.text("ROBOT", bx + 0.35f * s, by + 0.62f * s, 0.4f * s, Painter.ALIGN_LEFT, 0xFFB3E5FC);
-        p.text(Foes.NAMES[sc.foe], bx + bw - 0.35f * s, by + 0.62f * s, 0.4f * s, Painter.ALIGN_RIGHT, Foes.COLORS[sc.foe]);
+        String fn = Foes.NAMES[sc.foe];
+        p.text(fn, bx + bw - 0.35f * s, by + 0.62f * s, 0.4f * s * Math.min(1f, 8.5f / fn.length()), Painter.ALIGN_RIGHT, Foes.COLORS[sc.foe]);   // i nomi lunghi più piccoli
         p.text(sc.goalsR + " - " + sc.goalsM, sw / 2, by + 0.7f * s, 0.62f * s, Painter.ALIGN_CENTER, WHITE);
         p.text(sc.golden ? "GOLDEN GOL" : clock(sc.clock), sw / 2, by + 1.45f * s, 0.42f * s, Painter.ALIGN_CENTER, sc.golden ? 0xFFFFD54F : (sc.clock < 20f ? 0xFFFF8A80 : WHITE));
         if (sc.msg != null && sc.msgT > 0) {
@@ -121,10 +122,15 @@ public final class Hud {
         return new float[] {sw / 2 - tw / 2 + pos * (w + gap), 1.85f * s, w, 1.2f * s};
     }
 
-    /** Riquadro dell'avversario foe (del campo scelto) nel menu: x, y, larghezza, altezza. */
+    /**
+     * Riquadro dell'avversario foe (del campo scelto) nel menu: x, y, larghezza, altezza. Le squadre sono in due colonne, in
+     * ordine di difficoltà (Foes.LADDER): a sinistra le prime quattro, a destra le altre.
+     */
     private static float[] card(int foe, float sw, float sh) {
-        float s = sh / 12f, cw = Math.min(0.66f * sw, 13f * s), ch = 1.38f * s;
-        return new float[] {sw / 2 - cw / 2, 3.62f * s + foe * (ch + 0.12f * s), cw, ch};
+        int r = Foes.rank(foe), rows = (Foes.COUNT + 1) / 2, col = r / rows, row = r % rows;
+        float s = sh / 12f, gap = 0.4f * s, cw = Math.min(0.46f * sw, 11.6f * s), ch = 1.62f * s;
+        float x0 = sw / 2 - cw - gap / 2;
+        return new float[] {x0 + col * (cw + gap), 3.62f * s + row * (ch + 0.12f * s), cw, ch};
     }
 
     /** Colore di ogni campo nelle schede. */
@@ -170,19 +176,20 @@ public final class Hud {
                 p.rect(c[0], c[1], 0.12f * s, c[3], open ? Foes.COLORS[f] : 0xFF455A64);
                 float tx = c[0] + 0.4f * s;
                 int col = open ? WHITE : 0xFF78909C;
-                p.text((f + 1) + ". " + Foes.NAMES[f], tx, c[1] + 0.6f * s, 0.42f * s, Painter.ALIGN_LEFT, open ? Foes.COLORS[f] : col);
-                String sub = open ? Foes.HINTS[f] : "Batti " + Foes.ART[f - 1].toLowerCase() + " " + Foes.NAMES[f - 1].toLowerCase() + " per sbloccare";
-                p.text(sub, tx, c[1] + 1.1f * s, 0.27f * s, Painter.ALIGN_LEFT, open ? 0xFFB0BEC5 : 0xFF78909C);
-                // difficoltà: cinque tacche, piene quante le stelle
-                float dx = c[0] + c[2] * 0.53f, dw = 0.22f * s;
-                for (int k = 0; k < 5; k++)
-                    p.rect(dx + k * (dw + 0.08f * s), c[1] + 0.32f * s, dw, 0.3f * s, k < Foes.stars(f) ? (open ? 0xFFFF7043 : 0xFF5D4037) : 0x50FFFFFF);
-                float isz = 0.6f * s, ix = c[0] + c[2] - 2.1f * s, iy = c[1] + 0.7f * s;
+                p.text(Foes.stars(f) + ". " + Foes.NAMES[f], tx, c[1] + 0.62f * s, 0.42f * s, Painter.ALIGN_LEFT, open ? Foes.COLORS[f] : col);
+                int pv = Foes.prev(f);
+                String sub = open ? Foes.HINTS[f] : "Batti " + Foes.ART[pv].toLowerCase() + " " + Foes.NAMES[pv].toLowerCase() + " per sbloccare";
+                p.text(sub, tx, c[1] + 1.22f * s, 0.27f * s, Painter.ALIGN_LEFT, open ? 0xFFB0BEC5 : 0xFF78909C);
+                // difficoltà: una tacca per squadra, piene quante le stelle
+                float dw = 0.16f * s, dg = 0.06f * s, dx = c[0] + c[2] - 2.35f * s - Foes.COUNT * (dw + dg);
+                for (int k = 0; k < Foes.COUNT; k++)
+                    p.rect(dx + k * (dw + dg), c[1] + 0.3f * s, dw, 0.3f * s, k < Foes.stars(f) ? (open ? 0xFFFF7043 : 0xFF5D4037) : 0x50FFFFFF);
+                float isz = 0.6f * s, ix = c[0] + c[2] - 1.6f * s, iy = c[1] + 0.2f * s;
                 if (open) {
                     p.image(Img.COIN, ix, iy, isz, isz, false, w.coinSaved(lv, f) ? 1f : 0.22f);
                     p.image(Img.GEM_FULL, ix + 0.7f * s, iy, isz, isz, false, w.gemSaved(lv, f) ? 1f : 0.22f);
-                    if (won) p.text("VINTA", c[0] + c[2] - 0.25f * s, iy + 0.48f * s, 0.27f * s, Painter.ALIGN_RIGHT, 0xFF9CCC65);
-                } else p.text("BLOCCATA", c[0] + c[2] - 0.3f * s, c[1] + 1.0f * s, 0.32f * s, Painter.ALIGN_RIGHT, 0xFF78909C);
+                    if (won) p.text("VINTA", c[0] + c[2] - 0.25f * s, c[1] + 1.22f * s, 0.27f * s, Painter.ALIGN_RIGHT, 0xFF9CCC65);
+                } else p.text("BLOCCATA", c[0] + c[2] - 0.3f * s, c[1] + 0.62f * s, 0.32f * s, Painter.ALIGN_RIGHT, 0xFF78909C);
             }
         }
     }
@@ -211,8 +218,9 @@ public final class Hud {
         p.rect(0, 0, sw, sh, 0x99000000);
         p.text(won ? "VITTORIA!" : "SCONFITTA", sw / 2, 3.3f * s, 1.1f * s, Painter.ALIGN_CENTER, WHITE);
         p.text("Robot " + sc.goalsR + " - " + sc.goalsM + " " + Foes.NAMES[sc.foe].charAt(0) + Foes.NAMES[sc.foe].substring(1).toLowerCase(), sw / 2, 4.6f * s, 0.6f * s, Painter.ALIGN_CENTER, WHITE);
-        if (won && w.unlockedNext)
-            p.text("Sbloccati: " + Foes.NAMES[sc.foe + 1] + "!", sw / 2, 2.2f * s, 0.55f * s, Painter.ALIGN_CENTER, Foes.COLORS[sc.foe + 1]);
+        int nx = Foes.next(sc.foe);
+        if (won && w.unlockedNext && nx >= 0)
+            p.text((Foes.ART[nx].equals("LE") ? "Sbloccate: " : "Sbloccati: ") + Foes.NAMES[nx] + "!", sw / 2, 2.2f * s, 0.55f * s, Painter.ALIGN_CENTER, Foes.COLORS[nx]);
         float sz = 1.1f * s, step = 3.6f * s, y0 = 5.3f * s;
         int[] icons = {Img.COIN, Img.GEM_FULL};
         boolean[] owned = {w.coinOwned || w.coinSaved(), w.gemOwned || w.gemSaved()};
@@ -223,11 +231,12 @@ public final class Hud {
             p.text(names[i], x, y0 + sz + 0.55f * s, 0.36f * s, Painter.ALIGN_CENTER, owned[i] ? WHITE : 0xFF9E9E9E);
         }
         if (w.stateTime > 1.6f) {
-            String[] labels = {won ? (w.hasNext() ? "SFIDA " + Foes.ART[sc.foe + 1] + " " + Foes.NAMES[sc.foe + 1] : "GIOCA ANCORA") : "RIVINCITA", "MENU"};
+            String[] labels = {won ? (w.hasNext() ? "SFIDA " + Foes.ART[nx] + " " + Foes.NAMES[nx] : "GIOCA ANCORA") : "RIVINCITA", "MENU"};
             for (int i = 0; i < 2; i++) {
                 float[] b = endBtn(i, sw, sh);
                 p.rect(b[0], b[1], b[2], b[3], i == 0 ? 0xFF2E7D32 : 0xFF37474F);
-                p.text(labels[i], b[0] + b[2] / 2, b[1] + b[3] * 0.66f, 0.45f * s, Painter.ALIGN_CENTER, WHITE);
+                float ts = Math.min(0.45f * s, b[2] * 0.9f / (labels[i].length() * 0.6f));     // i nomi lunghi ("SFIDA I RINOCERONTI") si stringono
+                p.text(labels[i], b[0] + b[2] / 2, b[1] + b[3] * 0.5f + ts * 0.36f, ts, Painter.ALIGN_CENTER, WHITE);
             }
         }
     }

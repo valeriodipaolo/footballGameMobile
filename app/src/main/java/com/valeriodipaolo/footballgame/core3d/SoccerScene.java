@@ -511,6 +511,7 @@ public final class SoccerScene {
                 break;
             }
             case Soccer.KICK: {
+                if (s.foe == Foes.RHINOS) { rhinoToss(q); break; }          // il rinoceronte colpisce col muso e col corno
                 if (quad) { quadKick(k, q); break; }                      // i quadrupedi: zampata, senza alzarsi
                 float u = Math.min(1f, q.stT / 0.25f);                    // i primati si alzano un poco e calciano con la zampa dietro
                 pitch = -0.5f * (float) Math.sin(u * Math.PI); hipPivot = true;
@@ -528,6 +529,7 @@ public final class SoccerScene {
                     break;
                 }
                 gait(k, pi, sp, ms);
+                if (s.foe == Foes.RHINOS && s.owner == pi) headP += 0.35f;   // il rinoceronte spinge il pallone col muso, a testa bassa
             }
         }
         if (!blended) qStore(qCur[pi]);                                 // ultima posa mostrata: da qui partono i passaggi morbidi
@@ -691,6 +693,17 @@ public final class SoccerScene {
         bob = -0.04f * (float) Math.sin(u * Math.PI);
         headP = 0.3f;
         tailBase = 0.1f; tailCurl = 0.05f; tailWave = 0.18f;
+    }
+
+    /** Tiro del rinoceronte: abbassa la testa sul pallone e la rialza di colpo, come quando carica col corno; le zampe puntate. */
+    private void rhinoToss(Soccer.P q) {
+        float u = clamp01(q.stT / 0.25f);
+        float down = smooth01(u / 0.3f), up = smooth01((u - 0.3f) / 0.45f);
+        pose(-0.25f, 0.1f, 0.06f, -0.1f, 0.25f, 0.05f);                          // zampe davanti puntate avanti, dietro che spingono
+        headP = lerp(lerp(0.1f, 0.55f, down), -0.45f, up);
+        pitch = 0.06f * (float) Math.sin(u * Math.PI) - 0.05f * up;
+        bob = -0.03f * (float) Math.sin(u * Math.PI);
+        tailBase = 0.3f; tailCurl = 0.1f; tailWave = 0.25f;
     }
 
     // ------------------------------------------------------------------ quadrupedi

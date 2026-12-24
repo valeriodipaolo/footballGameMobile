@@ -16,7 +16,8 @@ import java.util.List;
  * Prepara i fotogrammi per l'anteprima fedele: gioca le partite col pilota automatico e, agli istanti scelti, registra la
  * scena (GlDump: nome.json + nome.bin) e disegna l'interfaccia su un livello trasparente (nome_hud.png).
  * java Frames <cartella PNG> <cartella di uscita> <larghezza> <altezza> [nomi...]
- * Nomi: menu, m<campo>_<0|1|2> (calcio d'inizio, 6 s, 20 s), foe<1..4>, close<squadra> (primo piano).
+ * Nomi: menu, m<campo>_<0|1|2> (calcio d'inizio, 6 s, 20 s), foe<squadra>, close<squadra> (primo piano), near, fur, bot
+ * (primissimi piani), side<squadra> (di fianco accanto a un robot e al pallone, sempre con la stessa camera: le taglie).
  */
 public class Frames {
     static int W, H;
@@ -53,12 +54,15 @@ public class Frames {
         out.mkdirs();
         for (int i = 0; i < Img.COUNT; i++) Shot.tex[i] = javax.imageio.ImageIO.read(Shot.imgFile(res, Img.NAMES[i]));
         List<String> names = new ArrayList<>(Arrays.asList(a).subList(4, a.length));
-        if (names.isEmpty()) names.addAll(Arrays.asList("menu", "m0_0", "m0_1", "m0_2", "m3_1", "m2_1", "foe1", "foe2", "foe3", "foe4", "close0", "close2"));
+        if (names.isEmpty()) names.addAll(Arrays.asList("menu", "m0_0", "m0_1", "m0_2", "m3_1", "m2_1", "foe1", "foe2", "foe3", "foe4", "foe5", "foe6", "foe7", "close0", "close2"));
         GlDump g = new GlDump();
         for (String name : names) {
-            Match m = new Match(new Shot.Mem());
+            Shot.Mem mem = new Shot.Mem();
+            if (name.equals("menu4"))                                   // a metà scala: battute le prime quattro squadre del calcetto
+                for (String id : new String[] {"", "_iene", "_tigri", "_ghepardi"}) mem.set("l47" + id + "_win");
+            Match m = new Match(mem);
             SoccerScene scene = new SoccerScene();
-            if (name.equals("menu")) {
+            if (name.startsWith("menu")) {
                 dump(m, scene, g, out, name, null, true);
             } else if (name.startsWith("m")) {
                 int lv = name.charAt(1) - '0', k = name.charAt(3) - '0';
@@ -72,6 +76,19 @@ public class Frames {
                 m.soccer.autopilot = true;
                 play(m, scene, g, 5f);
                 dump(m, scene, g, out, name, null, true);
+            } else if (name.startsWith("side")) {                   // di fianco, accanto a un robot e al pallone: per confrontare le taglie
+                int f = name.charAt(4) - '0';
+                m.start(0, f);
+                play(m, scene, g, 0.3f);
+                Soccer s = m.soccer;
+                for (Soccer.P q : s.p) { q.x = (q.idx - 4) * 1.6f; q.z = -18f; q.vx = q.vz = 0; q.state = Soccer.RUN; q.stT = 1f; }
+                Soccer.P r = s.p[s.ST_I], k = s.p[s.N + s.ST_I];
+                r.x = -2.6f; r.z = 0; r.yaw = (float) Math.PI / 2;
+                k.x = 1.3f - k.cz; k.z = 0; k.yaw = (float) Math.PI / 2;
+                s.owner = -1; s.bx = -1.4f; s.bz = -0.9f; s.by = Soccer.BR; s.bvx = s.bvy = s.bvz = 0;
+                scene.fixedCam = new float[] {-0.3f, 1.0f, -6.2f, -0.3f, 0.8f, 0f};
+                for (int i = 0; i < 40; i++) scene.render(s, g, W / (float) H);
+                dump(m, scene, g, out, name, null, false);
             } else if (name.startsWith("close") || name.startsWith("near") || name.startsWith("fur") || name.startsWith("bot")) {   // primo piano: un robot e un avversario
                 boolean near = name.startsWith("near");                // near: ancora più vicino, per i materiali dei giocatori
                 boolean fur = name.startsWith("fur");                  // fur: a un metro dall'avversario, per vedere il pelo

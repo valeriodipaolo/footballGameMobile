@@ -7,15 +7,27 @@ Nasce dal livello 48 (calcetto) di [platformGameMobile](https://github.com/valer
 
 - Partite da 3 contro 3 a 8 contro 8 in un campo chiuso da sponde e rete (la palla non esce mai), nella savana col
   Kilimangiaro sullo sfondo.
-- I robot (la tua squadra) contro una di cinque squadre avversarie di difficoltà crescente:
-  1. **Babbuini** (babbuini oliva: muso lungo da cane, criniera, coda ad arco): agili ma imprecisi, per cominciare.
-  2. **Tigri**: arancioni a strisce, più veloci (anche col pallone), letali in contropiede.
-  3. **Gorilla**: grossi, neri col dorso argentato e senza coda; tiri potenti e tackle duri.
-  4. **Cyborg**: pantere di metallo con le luci azzurre e la fessura rossa degli occhi; precisi e veloci.
-  5. **Draghi**: squame verdi, spine, corna, ali e occhi di fuoco; i più veloci e potenti, col portiere migliore.
-  Ogni squadra ha il suo profilo (`core3d/Foes.java`): velocità, precisione e potenza del tiro, tiri da lontano, frequenza dei
-  tackle, dribbling e bravura del portiere. Si parte dai babbuini; battendo una squadra si sblocca la successiva su quel campo.
-- Quattro campi, scelti con le schede in cima al menu iniziale (ognuno con le sue cinque squadre da sbloccare):
+- I robot (la tua squadra) contro una di otto squadre avversarie, in ordine di difficoltà, ognuna col suo carattere:
+  1. **Babbuini** (babbuini oliva: muso lungo da cane, criniera, coda ad arco): disordinati, corrono tutti sul pallone e
+     lasciano buchi dietro; i più facili da contrastare.
+  2. **Iene** (iene maculate: spalle alte e groppa bassa, testa massiccia, macchie brune, criniera corta, coda col fiocco nero):
+     branco ordinato che parte piano e più passa la partita più morde.
+  3. **Tigri**: arancioni a strisce, letali da vicino; partono forte e alla lunga calano.
+  4. **Ghepardi** (snelli, zampe lunghissime, macchie nere piene, le "lacrime" sul muso, coda ad anelli con la punta bianca):
+     i più veloci, ma presto si stancano; poco ordinati.
+  5. **Gorilla**: grossi, neri col dorso argentato; tiro potentissimo e duri da contrastare.
+  6. **Rinoceronti** (rinoceronti bianchi: due corni, gobba sul collo, pieghe della pelle, fango secco sulle zampe): lenti a
+     girarsi ma inamovibili, tiro a cannone, resistono ai contrasti meglio di tutti; diesel, crescono col tempo.
+  7. **Cyborg**: pantere di metallo con le luci azzurre; organizzatissimi, precisi, mai stanchi.
+  8. **Draghi**: squame verdi, spine, corna, ali e occhi di fuoco; i più forti, e si scaldano col tempo.
+  Ogni squadra ha il suo profilo (`core3d/Foes.java`): velocità, precisione e potenza del tiro, precisione da vicino,
+  frequenza dei tackle, resistenza ai contrasti, organizzazione (i disordinati sciamano sul pallone, gli ordinati tengono le
+  posizioni e passano in avanti), andamento dell'intensità nel corso della partita (a metà partita un messaggio avvisa:
+  "I GHEPARDI SONO STANCHI!"), bravura del portiere; e il corpo: peso (chi spinge chi), agilità (quanto in fretta si gira)
+  e ingombro misurato sul modello. Le taglie sono realistiche rispetto ai robot: il babbuino arriva al petto del robot, il
+  rinoceronte è alto 1,7 m al garrese e lungo quasi 4. Si parte dai babbuini; battendo una squadra si sblocca la successiva
+  su quel campo (chi aveva già battuto le squadre della vecchia scala le trova ancora aperte).
+- Quattro campi, scelti con le schede in cima al menu iniziale (ognuno con le sue otto squadre da sbloccare, su due colonne):
   1. **Campo piccolo**, 3 contro 3: campo 16 x 25 m, porte da 3,6 m; portiere, centrale e punta (quando il centrale sale
      col pallone la punta rientra al suo posto).
   2. **Calcetto nella savana**, 5 contro 5: campo 20 x 32 m, porte da 3,6 m (il livello 48 di platformGameMobile).
@@ -30,6 +42,13 @@ Nasce dal livello 48 (calcetto) di [platformGameMobile](https://github.com/valer
   - **In difesa**: TACKLE pulito (solo a un passo dal pallone; se riesce si riparte subito col pallone), SCIVOLATA (arriva più
     lontano; se va a vuoto si resta a terra un attimo, se riesce ci si rialza subito), CAMBIO del robot guidato.
 - Anche i babbuini hanno il tempo di ripresa tra un dribbling e l'altro, e usano sia il tackle pulito sia la scivolata.
+- Tiro spalle alla porta: chi tira (robot o animale) prima si gira col pallone verso la porta e poi calcia, e il tiro è più
+  impreciso e un po' più debole quanto più ha dovuto girarsi.
+- Contrasti alle spalle: riescono molto meno spesso di quelli di fronte (circa uno su quattro); se il contrasto è respinto chi
+  porta palla la tiene e chi contrastava rimbalza (da dietro inciampa e cade). Contro le squadre che resistono ai contrasti
+  (rinoceronti, gorilla, draghi) anche di fronte non sempre si ruba palla.
+- I corpi lunghi (tigri, ghepardi, draghi, rinoceronti) sono capsule orientate: si spingono di lato e di testa, il pallone
+  si controlla solo con le zampe davanti e col muso, e nessuno esce dalle sponde con la groppa.
 - In campo: in attacco il centrale (e un laterale, o i terzini nel campo a otto) restano dietro al pallone; a palla persa chi è rimasto avanti rientra di
   corsa e il centrale si mette fra il pallone e la porta, così i contropiede non trovano la difesa vuota.
 - Durata 2:30; in parità si va al golden gol (col passare del tempo i portieri si stancano). A fine partita: RIVINCITA (o, se hai
@@ -59,12 +78,13 @@ Nasce dal livello 48 (calcetto) di [platformGameMobile](https://github.com/valer
 - `core3d/SoccerModels.java` — modelli: pallone, porte, reti, fari, acacia. `HeroModel.java` — il robot: casco di lamiera
   smaltata con le giunture fra i pannelli e le viti, visiera di vetro, veste di lino con le pieghe vere, cuoio a grana su zaino,
   cintura e stivali (impolverati di savana), arti di acciaio verniciato.
-- `core3d/Foes.java` — le cinque squadre avversarie (nomi, colori, profili di gioco); `core3d/Creatures.java` — i modelli di
-  babbuino, tigre, gorilla, cyborg e drago: corpo modellato per anatomia (spina dorsale, muscoli, zampe, artigli, occhi lucidi), ognuno
-  con il suo scheletro (spalle, anche, collo, coda) e proporzioni. Babbuini, tigri e gorilla hanno la pelliccia a strati: il
+- `core3d/Foes.java` — le otto squadre avversarie (nomi, colori, carattere, corpo, ordine della scala); `core3d/Creatures.java` — i modelli di
+  babbuino, iena, tigre, ghepardo, gorilla, rinoceronte, cyborg e drago: corpo modellato per anatomia (spina dorsale, muscoli, zampe, artigli, occhi lucidi), ognuno
+  con il suo scheletro (spalle, anche, collo, coda) e proporzioni. Babbuini, iene, tigri, ghepardi e gorilla hanno la pelliccia a strati: il
   corpo ridisegnato fino a sei volte, gonfiato lungo la normale, con fili che si assottigliano salendo, pettinati verso la coda e
-  le zampe, radici in ombra e punte schiarite (meno strati da lontano); cyborg e draghi hanno pannelli laccati e squame lucide;
-  le zampe sono impolverate.
+  le zampe, radici in ombra e punte schiarite (meno strati da lontano); le macchie di ghepardi e iene sono celle sparse sulla
+  pelle; il rinoceronte ha la pelle nuda e opaca con le pieghe scavate e le rughe; cyborg e draghi hanno pannelli laccati e
+  squame lucide; le zampe sono impolverate. Il rinoceronte porta il pallone col muso e tira con un colpo di testa e di corno.
 - `core3d/FoeModels.java`, `MeshBuilder.java`, `Mesh.java`, `Mat4.java` — attrezzi di modellazione e matrici.
 - `core3d/Hud.java` — menu dei campi e delle squadre, tabellone, joystick, tre tasti, schermata finale. `core/Controls.java` — posizione dei tasti.
 - `GlRenderer.java` e `core3d/GlShaders.java` — la grafica: luce fisica in spazio lineare (sole di metà pomeriggio con ombre
@@ -94,10 +114,12 @@ Nasce dal livello 48 (calcetto) di [platformGameMobile](https://github.com/valer
 ## Controlli al PC
 
 - `tools/preview/check.sh` — controlli automatici sulla logica (partite intere col pilota automatico nei due campi e contro
-  tutte le squadre, difficoltà crescente, sblocchi, tiri,
+  tutte le squadre, difficoltà crescente lungo la scala, sblocchi e vecchi salvataggi, tiri, giro prima del tiro spalle alla
+  porta, contrasti alle spalle, resistenza ai contrasti, intensità che sale o cala, organizzazione,
   passaggi, portieri, tackle, tempo di ripresa del dribbling, disposizione in campo).
-- `tools/glview/glview.sh` — anteprima fedele: registra le scene (menu, partite nei quattro campi, le cinque squadre, primi
-  piani: `close0`..`close4`, `near0`..`near4` più vicini, `fur0`..`fur2` a un metro dal pelo, `bot0` il robot di fronte) e le ridisegna in WebGL con gli stessi shader e la stessa sequenza di passate del telefono (Chromium senza schermo,
+- `tools/glview/glview.sh` — anteprima fedele: registra le scene (menu, `menu4` a metà scala, partite nei quattro campi, le
+  otto squadre `foe1`..`foe7`, primi piani: `close0`..`close7`, `near0`..`near7` più vicini, `fur0`..`fur7` a un metro dal
+  pelo, `bot0` il robot di fronte, `side0`..`side7` ogni specie di fianco accanto a un robot, per le taglie) e le ridisegna in WebGL con gli stessi shader e la stessa sequenza di passate del telefono (Chromium senza schermo,
   con Playwright); immagini in `build/glview`.
 - `tools/preview/scenes.sh` — schermate veloci in `build/preview`, disegnate da un renderer software (approssimato).
 

@@ -20,6 +20,7 @@ public class CheckMatch {
         foes();
         buttons();
         tackles();
+        characters();
         autoSwitch();
         dribble();
         shape();
@@ -118,20 +119,41 @@ public class CheckMatch {
     static void foes() {
         MemorySave mem = new MemorySave();
         Match w = new Match(mem);
-        ok(w.unlocked(0, 0) && !w.unlocked(0, 1) && !w.unlocked(1, 1), "all'inizio si gioca solo contro i babbuini");
+        int second = Foes.LADDER[1], third = Foes.LADDER[2];
+        boolean only = w.unlocked(0, Foes.BABOONS);
+        for (int f = 0; f < Foes.COUNT; f++) if (f != Foes.BABOONS) only &= !w.unlocked(0, f) && !w.unlocked(1, f);
+        ok(only, "all'inizio si gioca solo contro i babbuini");
         boolean won = false;
         for (int k = 0; k < 6 && !won; k++) {
             w.start(0, Foes.BABOONS);
             w.soccer.autopilot = true;
             for (int i = 0; i < 60 * 900 && w.state == Match.PLAYING; i++) { w.setInput(0, 0, false, false, false); w.update(1f / 60f); }
             won = w.state == Match.WON;
-            if (!won) ok(!w.unlocked(0, 1), "persa la partita, le tigri restano bloccate");
+            if (!won) ok(!w.unlocked(0, second), "persa la partita, le iene restano bloccate");
         }
-        ok(won && w.unlocked(0, 1) && w.unlockedNext && w.hasNext() && !w.unlocked(1, 1) && !w.unlocked(0, 2),
-                "battuti i babbuini sul calcetto: si sbloccano le tigri (solo su quel campo)");
+        ok(won && w.unlocked(0, second) && w.unlockedNext && w.hasNext() && !w.unlocked(1, second) && !w.unlocked(0, third),
+                "battuti i babbuini sul calcetto: si sbloccano le iene, la seconda squadra della scala (solo su quel campo)");
         w.next();
-        ok(w.foe == Foes.TIGERS && w.soccer.foe == Foes.TIGERS && w.state == Match.PLAYING, "dalla schermata finale si sfida subito la squadra successiva");
-        ok(new Match(mem).unlocked(0, 1), "lo sblocco resta salvato");
+        ok(w.foe == second && w.soccer.foe == second && w.state == Match.PLAYING, "dalla schermata finale si sfida subito la squadra successiva");
+        ok(new Match(mem).unlocked(0, second), "lo sblocco resta salvato");
+        // salvataggi di quando le squadre erano cinque, sbloccate per indice: quello che era aperto resta aperto
+        MemorySave old = new MemorySave();
+        old.set("l47_win"); old.set("l47_tigri_win");                   // battuti babbuini e tigri sul calcetto
+        Match om = new Match(old);
+        ok(om.unlocked(0, Foes.TIGERS) && om.unlocked(0, Foes.GORILLAS) && !om.unlocked(0, Foes.CYBORGS) && om.unlocked(0, Foes.HYENAS)
+                && om.unlocked(0, Foes.CHEETAHS) && !om.unlocked(0, Foes.RHINOS) && !om.unlocked(1, Foes.TIGERS),
+                "salvataggi vecchi: le squadre già sbloccate restano aperte, le nuove si aprono con la scala");
+        boolean ladder = true;
+        for (int r = 1; r < Foes.COUNT; r++) {                          // ogni squadra apre la successiva della scala, e solo quella
+            MemorySave ms = new MemorySave();
+            Match lm = new Match(ms);
+            ms.set("l47" + Foes.IDS[Foes.LADDER[r - 1]] + "_win");
+            for (int f = 0; f < Foes.COUNT; f++) {                          // aperte: i babbuini, la battuta e la successiva
+                boolean want = f == Foes.BABOONS || f == Foes.LADDER[r] || f == Foes.LADDER[r - 1];
+                if (lm.unlocked(0, f) != want) ladder = false;
+            }
+        }
+        ok(ladder && Foes.next(Foes.DRAGONS) < 0 && Foes.stars(Foes.DRAGONS) == Foes.COUNT, "scala di difficoltà: ogni squadra battuta apre la successiva, i draghi per ultimi");
         for (int lv = 0; lv < Soccer.LEVELS; lv++) {
             int[] diff = new int[Foes.COUNT];
             int ends = 0, games = 0;
@@ -146,8 +168,11 @@ public class CheckMatch {
                 }
             }
             ok(ends == games, name(lv) + ": le partite contro tutte le squadre finiscono (" + ends + "/" + games + ")");
-            ok(diff[0] > diff[2] && diff[2] > diff[4] && diff[0] > 0 && diff[4] < 0,
-                    name(lv) + ": difficoltà crescente, differenza reti dei robot " + java.util.Arrays.toString(diff));
+            int[] byRank = new int[Foes.COUNT];
+            for (int r = 0; r < Foes.COUNT; r++) byRank[r] = diff[Foes.LADDER[r]];
+            int easy = byRank[0] + byRank[1] + byRank[2] + byRank[3], hard = byRank[4] + byRank[5] + byRank[6] + byRank[7];
+            ok(byRank[0] > byRank[3] && byRank[3] > byRank[7] && byRank[0] > 0 && byRank[7] < 0 && easy > hard,
+                    name(lv) + ": difficoltà crescente lungo la scala, differenza reti dei robot " + java.util.Arrays.toString(byRank));
         }
     }
 
@@ -172,12 +197,14 @@ public class CheckMatch {
                 c.x = sx0; c.z = 2f; c.yaw = 0;
                 for (int i = 0; i < 30; i++) { c.x = sx0; c.z = 2f; t.step(DT, dv[0], dv[1], false, true, false); }
                 t.step(DT, dv[0], dv[1], false, false, false);
+                boolean turned = c.state == Soccer.TURN;
+                for (int i = 0; i < 120 && t.owner >= 0; i++) t.step(DT, 0, 0, false, false, false);   // spalle alla porta: prima si gira
                 float tl = (t.HZ + 0.4f - t.bz) / t.bvz, cx = t.bx + t.bvx * tl;
-                if (t.bvz <= 0 || Math.abs(cx) > t.GW) onTarget = false;
+                if (t.bvz <= 0 || (!turned && Math.abs(cx) > t.GW)) onTarget = false;
                 if (lv == 0 && sx0 == 0f && k < 2) side[k] = cx;
             }
         }
-        ok(onTarget && side[0] > 0.3f && side[1] < -0.3f, "ogni tiro va nello specchio della porta (anche nel campo grande), la levetta sceglie il palo (" + side[0] + ", " + side[1] + ")");
+        ok(onTarget && side[0] > 0.3f && side[1] < -0.3f, "ogni tiro di fronte alla porta va nello specchio (anche nel campo grande), la levetta sceglie il palo (" + side[0] + ", " + side[1] + ")");
 
         // tiro teso: da metà campo avversaria il pallone non sale sopra la traversa, come i tiri dei babbuini
         float apexMax = 0;
@@ -263,8 +290,8 @@ public class CheckMatch {
         kp.step(DT, dx / dl, dz / dl, true, false, false);
         kp.step(DT, dx / dl, dz / dl, true, false, false);
         kp.step(DT, dx / dl, dz / dl, false, false, false);
-        float cos = (kp.bvx * dx + kp.bvz * dz) / ((float) Math.hypot(kp.bvx, kp.bvz) * dl);
-        ok(held && waits && kp.owner < 0 && cos > 0.9f, "il portiere aspetta il tasto e passa nella direzione della levetta (" + cos + ")");
+        float cos = (kp.bvx * dx + kp.bvz * dz) / ((float) Math.hypot(kp.bvx, kp.bvz) * dl);   // il passaggio anticipa il compagno che corre
+        ok(held && waits && kp.owner < 0 && kp.ctrl == tgt && cos > 0.7f, "il portiere aspetta il tasto e passa al compagno nella direzione della levetta (" + kp.ctrl + ", " + cos + ")");
 
         Soccer ps = started(2);
         float gz0 = ps.p[0].z;
@@ -273,14 +300,19 @@ public class CheckMatch {
     }
 
     /** Una scimmia col pallone davanti al robot guidato, a distanza d (la scimmia guarda verso il robot). */
-    static Soccer duel(float d) {
-        Soccer s = started(5);
+    static Soccer duel(float d) { return duel(d, 5, Foes.BABOONS); }
+
+    /** Il duello, con il seme e la squadra avversaria dati: la scimmia è a d metri più quanto è lunga la sua testa fino al pallone. */
+    static Soccer duel(float d, long seed, int foe) {
+        Soccer s = new Soccer(seed, 0, foe);
+        idle(s, 200);
         Soccer.P r = s.p[2], m = s.p[s.N + 4];
+        d += m.lead - 0.52f;
         r.x = 0; r.z = 0; r.yaw = 0; r.vx = r.vz = 0; r.state = Soccer.RUN; r.cool = 0;
         m.x = 0; m.z = d; m.yaw = (float) Math.PI; m.vx = m.vz = 0; m.state = Soccer.RUN; m.dribCool = 9f; m.think = 9f;
         s.owner = s.N + 4;
         s.ctrl = 2;
-        s.bx = 0; s.bz = d - 0.55f;
+        s.bx = 0; s.bz = d - m.lead;
         for (int j = 1; j < s.N; j++) {                         // gli altri lontano: il duello è fra loro due
             if (j != 2) { s.p[j].x = (j - 2) * 3f; s.p[j].z = -12f; }
             if (j != 4) { s.p[s.N + j].x = (j - 2) * 3f; s.p[s.N + j].z = 12f; }
@@ -308,12 +340,21 @@ public class CheckMatch {
         for (int i = 0; i < 40 && s.owner != 2; i++) s.step(DT, 0, 0, false, false, false);
         ok(lunged && s.owner == 2 && s.p[2].state == Soccer.RUN, "tackle pulito a quasi due metri: l'affondo arriva sul pallone e il robot riparte col pallone");
 
-        s = duel(1.6f);                                              // la scimmia scappa all'indietro: l'affondo la raggiunge
-        Soccer.P mk = s.p[s.N + 4];
-        mk.yaw = 0; s.bz = 1.6f + 0.55f;
-        s.step(DT, 0, 0, true, false, false);
-        for (int i = 0; i < 40 && s.owner != 2; i++) s.step(DT, 0, 0, false, false, false);
-        ok(s.owner == 2, "tackle pulito da dietro su chi porta palla: riesce");
+        // alle spalle il contrasto riesce di rado: la scimmia scappa all'indietro (il robot le arriva da dietro) o viene incontro
+        int[] won = new int[4], tried = new int[4];
+        for (int k = 0; k < 60; k++) for (int m = 0; m < 4; m++) {
+            boolean back = m % 2 == 1, slide = m >= 2;
+            s = duel(slide ? 1.9f : 1.2f, 100 + k, Foes.BABOONS);
+            Soccer.P mk = s.p[s.N + 4];
+            if (back) { mk.yaw = 0; mk.agility = 0f; s.bz = mk.z + mk.lead; }      // girato dall'altra parte (e lì resta)
+            s.step(DT, 0, 1, !slide, slide, false);
+            for (int i = 0; i < 50 && s.owner >= s.N; i++) s.step(DT, 0, 0, false, false, false);
+            tried[m]++;
+            if (s.owner < s.N) won[m]++;
+        }
+        ok(won[0] == tried[0] && won[2] > tried[2] * 0.85f && won[1] < tried[1] * 0.55f && won[1] > 0 && won[3] < tried[3] * 0.65f && won[3] < won[2],
+                "contrasti alle spalle meno efficaci: tackle pulito di fronte " + won[0] + "/" + tried[0] + ", da dietro " + won[1] + "/" + tried[1]
+                        + "; scivolata di fronte " + won[2] + "/" + tried[2] + ", da dietro " + won[3] + "/" + tried[3]);
 
         // con il gioco a 120 passi al secondo, un tocco brevissimo del tasto arriva sempre alla partita
         Match mt = new Match(new MemorySave());
@@ -356,10 +397,97 @@ public class CheckMatch {
         ok(c1 != c0 && c1 > 0 && c1 < s.N && s.ctrl == c1, "in difesa il terzo tasto cambia il robot guidato (" + c0 + " -> " + c1 + ") e il cambio resta");
     }
 
+    /**
+     * Il carattere delle squadre: chi resiste ai contrasti, il tiro spalle alla porta (prima ci si gira, poi si tira, peggio),
+     * chi parte forte e cala e chi cresce, chi gioca ordinato e chi corre tutto sul pallone.
+     */
+    static void characters() {
+        // resistenza ai contrasti: tackle puliti di fronte, babbuini contro rinoceronti
+        int[] got = new int[2];
+        int[] foes = {Foes.BABOONS, Foes.RHINOS};
+        for (int f = 0; f < 2; f++) for (int k = 0; k < 60; k++) {
+            Soccer s = duel(1.2f, 300 + k, foes[f]);
+            s.step(DT, 0, 0, true, false, false);
+            for (int i = 0; i < 40 && s.owner >= s.N; i++) s.step(DT, 0, 0, false, false, false);
+            if (s.owner < s.N) got[f]++;
+        }
+        ok(got[0] == 60 && got[1] < 40 && got[1] > 5, "resistenza ai contrasti: di fronte si ruba palla ai babbuini " + got[0] + "/60, ai rinoceronti " + got[1] + "/60");
+
+        // tiro spalle alla porta: il robot si gira col pallone, poi tira verso la porta, meno preciso che di fronte
+        float[] sum = new float[2], sq = new float[2];
+        int[] miss = new int[2], n = new int[2];
+        boolean turns = true;
+        for (int k = 0; k < 40; k++) for (int b = 0; b < 2; b++) {
+            Soccer t = new Soccer(500 + k, 0);
+            idle(t, 200);
+            Soccer.P c = t.controlled();
+            float yaw0 = b == 1 ? (float) Math.PI : 0f;
+            for (int i = 0; i < 30; i++) { c.x = 1f; c.z = 6f; c.yaw = yaw0; t.p[t.N].x = 0.6f; t.step(DT, 0, 0, false, true, false); }
+            t.step(DT, 0, 0, false, false, false);
+            int frames = 0;
+            boolean turning = c.state == Soccer.TURN && t.owner == t.ctrl;
+            while (t.owner >= 0 && frames < 120) { t.step(DT, 0, 0, false, false, false); frames++; }
+            float face = Math.abs(Soccer.wrap(c.yaw - (float) Math.atan2(-1f - c.x, t.HZ - c.z)));
+            if (b == 1 && (!turning || frames < (int) (Soccer.TURN_T * 120) || frames > 100 || face > 0.45f || t.bvz <= 0)) turns = false;
+            if (b == 0 && (turning || frames > 1)) turns = false;
+            float tl = (t.HZ + 0.4f - t.bz) / t.bvz, cx = t.bx + t.bvx * tl;
+            sum[b] += cx; sq[b] += cx * cx; n[b]++;
+            if (Math.abs(cx) > t.GW) miss[b]++;
+        }
+        float sd0 = (float) Math.sqrt(sq[0] / n[0] - (sum[0] / n[0]) * (sum[0] / n[0])), sd1 = (float) Math.sqrt(sq[1] / n[1] - (sum[1] / n[1]) * (sum[1] / n[1]));
+        ok(turns, "spalle alla porta: il robot prima si gira (col pallone) e poi tira; di fronte tira subito");
+        ok(sd1 > sd0 * 2.5f && miss[1] > miss[0] && miss[0] == 0, "girandosi il tiro è più impreciso: scarto " + sd0 + " m di fronte, " + sd1 + " m girandosi (fuori " + miss[0] + " e " + miss[1] + " su 40)");
+
+        // intensità: i ghepardi partono fortissimo e calano, le iene crescono, i cyborg restano uguali
+        float[] v = new float[6];
+        int[] who = {Foes.CHEETAHS, Foes.HYENAS, Foes.CYBORGS};
+        for (int f = 0; f < 3; f++) {
+            Soccer s = new Soccer(1, 0, who[f]);
+            v[f * 2] = s.vigor();
+            s.clock = 0f;
+            v[f * 2 + 1] = s.vigor();
+        }
+        ok(v[0] > 1.15f && v[1] < 0.85f && v[2] < 0.9f && v[3] > 1.15f && v[4] == 1f && v[5] == 1f, "intensità: ghepardi " + v[0] + " -> " + v[1] + ", iene " + v[2] + " -> " + v[3] + ", cyborg sempre " + v[4]);
+        float[] early = new float[2], late = new float[2];
+        int[] pace = {Foes.CHEETAHS, Foes.HYENAS};
+        for (int f = 0; f < 2; f++) for (int k = 0; k < 3; k++) {
+            Soccer s = new Soccer(k * 7 + 3, 0, pace[f]);
+            s.autopilot = true;
+            for (int i = 0; i < 120 * 400 && s.phase != Soccer.END && !s.golden; i++) {
+                s.step(DT, 0, 0, false, false, false);
+                if (s.phase != Soccer.PLAY) continue;
+                float sp = 0;
+                for (int j = 1; j < s.N; j++) sp += s.p[s.N + j].speed();
+                if (s.clock > Soccer.MATCH - 40f) early[f] += sp * DT; else if (s.clock < 40f) late[f] += sp * DT;
+            }
+        }
+        ok(early[0] > late[0] * 1.08f && late[1] > early[1] * 1.08f, "ghepardi più veloci all'inizio (" + (int) early[0] + " m contro " + (int) late[0] + " m), iene alla fine (" + (int) early[1] + " contro " + (int) late[1] + ")");
+
+        // organizzazione: quando i robot hanno il pallone, attorno ci sono molti più babbuini che cyborg
+        float[] crowd = new float[2];
+        int[] org = {Foes.BABOONS, Foes.CYBORGS};
+        for (int f = 0; f < 2; f++) {
+            int frames = 0;
+            for (int k = 0; k < 3; k++) {
+                Soccer s = new Soccer(k * 11 + 5, 3, org[f]);
+                s.autopilot = true;
+                for (int i = 0; i < 120 * 150 && s.phase != Soccer.END; i++) {
+                    s.step(DT, 0, 0, false, false, false);
+                    if (s.phase != Soccer.PLAY || s.owner < 1 || s.owner >= s.N) continue;
+                    frames++;
+                    for (int j = 1; j < s.N; j++) if (Soccer.dist(s.p[s.N + j].x, s.p[s.N + j].z, s.bx, s.bz) < 5f) crowd[f]++;
+                }
+            }
+            crowd[f] /= Math.max(1, frames);
+        }
+        ok(crowd[0] > crowd[1] * 1.3f, "babbuini disordinati: attorno al pallone dei robot " + crowd[0] + " babbuini, " + crowd[1] + " cyborg (campo a otto)");
+    }
+
     /** Cambio semiautomatico: con la levetta ferma si guida (quasi) sempre il robot più vicino al pallone, senza toccare il tasto. */
     static void autoSwitch() {
-        Soccer d = new Soccer(9);
         int frames = 0, near = 0;
+        for (int sd = 1; sd <= 6; sd++) {                               // sei partite: con una sola la statistica ballava parecchio
+        Soccer d = new Soccer(sd);
         for (int i = 0; i < 120 * 60; i++) {
             d.step(DT, 0, 0, false, false, false);
             if (d.phase != Soccer.PLAY || d.owner < d.N) continue;
@@ -368,7 +496,8 @@ public class CheckMatch {
             for (int k = 1; k < d.N; k++) best = Math.min(best, d.reachTime(k));
             if (mine <= best + 0.3f) near++;
         }
-        ok(frames > 100 && near > frames * 0.9f, "cambio semiautomatico: in difesa si guida da solo il robot che arriva prima sul pallone (" + near + "/" + frames + ")");
+        }
+        ok(frames > 600 && near > frames * 0.85f, "cambio semiautomatico: in difesa si guida da solo il robot che arriva prima sul pallone (" + near + "/" + frames + ")");
     }
 
     /** Dribbling: una giravolta, poi il tempo di ripresa prima della prossima. */

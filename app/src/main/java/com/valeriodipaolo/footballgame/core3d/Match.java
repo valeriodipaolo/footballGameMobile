@@ -40,6 +40,7 @@ public final class Match {
 
     public Match(Save save) {
         this.save = save;
+        migrate();
         soccer = new Soccer(4711, 0);                     // la partita dietro il menu: le squadre in campo, ferme
         state = MENU;
     }
@@ -53,11 +54,11 @@ public final class Match {
         newMatch();
     }
 
-    /** C'è una squadra dopo questa, ed è sbloccata: dalla schermata finale si può sfidarla subito. */
-    public boolean hasNext() { return foe + 1 < Foes.COUNT && unlocked(level, foe + 1); }
+    /** C'è una squadra dopo questa (nella scala di difficoltà), ed è sbloccata: dalla schermata finale si può sfidarla subito. */
+    public boolean hasNext() { int n = Foes.next(foe); return n >= 0 && unlocked(level, n); }
 
     /** Si sfida la squadra successiva sullo stesso campo. */
-    public void next() { if (hasNext()) start(level, foe + 1); }
+    public void next() { if (hasNext()) start(level, Foes.next(foe)); }
 
     /** Torna al menu dei campi. */
     public void menu() {
@@ -76,8 +77,11 @@ public final class Match {
     /** "3 contro 3" e così via: quanti giocatori per squadra nel campo lv. */
     public static String format(int lv) { return Soccer.PLAYERS[lv] + " CONTRO " + Soccer.PLAYERS[lv]; }
 
+    /** Partite giocate da quando il gioco è aperto: ogni partita (anche la rivincita) va in modo diverso. */
+    private int played;
+
     public void newMatch() {
-        soccer = new Soccer(4711 + level * 13 + foe * 101, level, foe);
+        soccer = new Soccer(4711 + level * 13 + foe * 101 + 7919L * played++, level, foe);
         state = PLAYING;
         unlockedNext = false;
         stateTime = 0;
@@ -95,8 +99,26 @@ public final class Match {
     public boolean gemSaved(int lv, int foe) { return save.has(key(lv, foe) + "_gem"); }
     /** Squadra battuta almeno una volta su quel campo. */
     public boolean beaten(int lv, int foe) { return save.has(key(lv, foe) + "_win"); }
-    /** I babbuini sono sempre sbloccati; le altre squadre dopo aver battuto la precedente sullo stesso campo. */
-    public boolean unlocked(int lv, int foe) { return foe == 0 || beaten(lv, foe - 1); }
+    /**
+     * I babbuini sono sempre sbloccati; le altre squadre dopo aver battuto la precedente nella scala di difficoltà, sullo
+     * stesso campo. Chi è già stata battuta resta aperta, e così le squadre che si erano sbloccate con la scala di prima
+     * (cinque squadre, ognuna dopo la precedente per indice): con le squadre nuove nessuno perde quello che aveva aperto.
+     */
+    public boolean unlocked(int lv, int foe) {
+        int pr = Foes.prev(foe);
+        return pr < 0 || beaten(lv, pr) || beaten(lv, foe) || save.has(key(lv, foe) + "_open");
+    }
+
+    /**
+     * Salvataggi di quando le squadre erano cinque (sbloccate per indice, ognuna dopo la precedente): le squadre che erano
+     * già aperte restano aperte (chiave "_open"). Si fa una volta sola, alla prima partenza con la scala nuova.
+     */
+    private void migrate() {
+        if (save.has("ladder8")) return;
+        for (int lv = 0; lv < Soccer.LEVELS; lv++)
+            for (int f = 1; f <= Foes.DRAGONS; f++) if (beaten(lv, f - 1)) save.set(key(lv, f) + "_open");
+        save.set("ladder8");
+    }
 
     private static String key(int lv, int foe) { return IDS[lv] + Foes.IDS[foe]; }
 
@@ -151,9 +173,10 @@ public final class Match {
         if (s.phase == Soccer.END) {
             state = s.goalsR > s.goalsM ? WON : GAME_OVER;
             if (state == WON) {
-                boolean before = foe + 1 < Foes.COUNT && unlocked(level, foe + 1);
+                int nx = Foes.next(foe);
+                boolean before = nx >= 0 && unlocked(level, nx);
                 save.set(key(level, foe) + "_win");
-                unlockedNext = !before && foe + 1 < Foes.COUNT;
+                unlockedNext = !before && nx >= 0;
             }
             stateTime = 0;
         }
