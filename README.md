@@ -60,10 +60,31 @@ Nasce dal livello 48 (calcetto) di [platformGameMobile](https://github.com/valer
   vinto, SFIDA la squadra successiva) e MENU; il tasto indietro torna al menu.
 - Traguardi salvati per ogni campo e ogni squadra: **gemma** (segnare tre gol) e **gettone d'oro** (gol con un tiro partito dalla propria metà campo).
 
+## Hockey e basket
+
+Nel menu, accanto ai quattro campi da calcio, le schede **HOCKEY** e **BASKET**: stesse otto squadre (con la loro scala
+di difficoltà, sbloccate a parte per ogni sport), stessi comandi, stesse regole di possesso, passaggi e contrasti.
+
+- **Hockey sul ghiaccio** (5 contro 5, pista 18 x 34 m all'aperto nella savana, porte rosse da 2,1 m): il ghiaccio è
+  lucido, con le linee rosse e blu, i cerchi d'ingaggio e l'area azzurra del portiere. Sui pattini si va più forte ma si
+  accelera, si frena e si curva più piano; il disco scivola lontano, rimbalza sulle sponde e resta sul ghiaccio (i
+  passaggi sono rasoterra, i tiri si alzano poco). I robot hanno bastone e pattini; le belve spingono il disco con le
+  zampe e col muso. In difesa i tasti sono BASTONE (il colpo che toglie il disco se è alla portata) e CARICA (la
+  scivolata). Il lancio lungo del portiere manda il disco lungo il ghiaccio fino a metà pista.
+- **Basket** (5 contro 5, campo 15 x 28 m in cemento, canestri a 3,05 m con tabellone, ferro e retina): i portieri vanno
+  in panchina. Si palleggia (il pallone va su e giù dalla mano), si passa con un arco e si tira col tasto TIRO: lasciandolo
+  al momento giusto (barra a tre quarti) il tiro è più preciso. Entra più spesso da vicino e da liberi, meno se si è
+  marcati o girati; il pallone che sbaglia rimbalza sul ferro o sul tabellone, e i rimbalzi li prende più facilmente
+  chi difende. Da fuori della linea da tre punti il canestro vale 3. In difesa: RUBA (riesce meno che a calcio: il
+  pallone si protegge con la mano) e STOPPATA (un salto a braccia alte davanti al tiratore). Più passa il tempo
+  dell'azione, più chi attacca si decide a tirare. Gemma: venti punti; gettone d'oro: un canestro da tre.
+
 ## Struttura
 
 - `core3d/Soccer.java` — regole della partita, misure dei campi e intelligenza dei giocatori (Java puro, senza grafica).
 - `core3d/Match.java` — menu, scelta del campo, traguardi, salvataggio, vittoria o sconfitta; passo fisso a 120 Hz.
+- `core3d/SportModels.java` — modelli dell'hockey (ghiaccio, linee, disco, bastone, pattini) e del basket (campo, linee,
+  canestro con tabellone e retina, pallone a spicchi).
 - `core3d/SoccerScene.java` — camera e disegno: campo, sponde, porte, fari, acacie, giocatori animati, pallone che rotola.
   Portieri: attesa sulle punte, tuffo disteso all'altezza del pallone (braccia sopra la testa se è alto, schiaffo nella
   respinta), atterraggio sul fianco e rialzata; presa con le braccia che stringono il pallone al petto; rinvio.
@@ -124,7 +145,8 @@ Nasce dal livello 48 (calcetto) di [platformGameMobile](https://github.com/valer
   passaggi, portieri, tackle, tempo di ripresa del dribbling, disposizione in campo).
 - `tools/glview/glview.sh` — anteprima fedele: registra le scene (menu, `menu4` a metà scala, partite nei quattro campi, le
   otto squadre `foe1`..`foe7`, primi piani: `close0`..`close7`, `near0`..`near7` più vicini, `fur0`..`fur7` a un metro dal
-  pelo, `bot0` il robot di fronte, `side0`..`side7` ogni specie di fianco accanto a un robot, per le taglie) e le ridisegna in WebGL con gli stessi shader e la stessa sequenza di passate del telefono (Chromium senza schermo,
+  pelo, `bot0` il robot di fronte, `side0`..`side7` ogni specie di fianco accanto a un robot, per le taglie; `sp<campo><squadra><fase>` una partita di
+  hockey (campo 4) o basket (campo 5) contro una squadra, fase 0..2 nel tempo e 3 da vicino; `slide<squadra><fase>` la scivolata) e le ridisegna in WebGL con gli stessi shader e la stessa sequenza di passate del telefono (Chromium senza schermo,
   con Playwright); immagini in `build/glview`.
 - `tools/preview/scenes.sh` — schermate veloci in `build/preview`, disegnate da un renderer software (approssimato).
 

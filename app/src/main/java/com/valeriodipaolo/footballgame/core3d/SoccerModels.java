@@ -239,7 +239,7 @@ final class SoccerModels {
         for (float x = -hx; x < hx - 1e-3f; x += pw, n++) {
             for (int s = -1; s <= 1; s += 2) {
                 float x0 = x, x1 = x + pw;
-                if (x1 > -f.GW - 0.15f && x0 < f.GW + 0.15f) {           // la porta interrompe la sponda
+                if (!f.basket && x1 > -f.GW - 0.15f && x0 < f.GW + 0.15f) {   // la porta interrompe la sponda (nel basket è chiusa)
                     if (x0 < -f.GW - 0.15f) panel(b, x0, -f.GW - 0.15f, s * (hz + th / 2), true, h, th, n);
                     if (x1 > f.GW + 0.15f) panel(b, f.GW + 0.15f, x1, s * (hz + th / 2), true, h, th, n);
                     continue;

@@ -64,7 +64,7 @@ public final class Hud {
         String fn = Foes.NAMES[sc.foe];
         p.text(fn, bx + bw - 0.35f * s, by + 0.62f * s, 0.4f * s * Math.min(1f, 8.5f / fn.length()), Painter.ALIGN_RIGHT, Foes.COLORS[sc.foe]);   // i nomi lunghi più piccoli
         p.text(sc.goalsR + " - " + sc.goalsM, sw / 2, by + 0.7f * s, 0.62f * s, Painter.ALIGN_CENTER, WHITE);
-        p.text(sc.golden ? "GOLDEN GOL" : clock(sc.clock), sw / 2, by + 1.45f * s, 0.42f * s, Painter.ALIGN_CENTER, sc.golden ? 0xFFFFD54F : (sc.clock < 20f ? 0xFFFF8A80 : WHITE));
+        p.text(sc.golden ? (sc.basket ? "CANESTRO D'ORO" : "GOLDEN GOL") : clock(sc.clock), sw / 2, by + 1.45f * s, 0.42f * s, Painter.ALIGN_CENTER, sc.golden ? 0xFFFFD54F : (sc.clock < 20f ? 0xFFFF8A80 : WHITE));
         if (sc.msg != null && sc.msgT > 0) {
             int a = (int) (255 * Math.min(1f, sc.msgT * 2.5f));
             float big = sc.phase == Soccer.GOAL ? 1.2f * s : 0.75f * s;
@@ -84,8 +84,10 @@ public final class Hud {
     private static void buttons(Match w, Painter p, float sw, float sh, float s, boolean[] pressed) {
         Soccer sc = w.soccer;
         boolean att = sc.attacking(), keeper = sc.owner == 0;
-        String[] names = keeper ? new String[] {"PASSA", "LANCIO", ""} : att ? new String[] {"PASSAGGIO", "TIRO", "DRIBBLING"}
-                : new String[] {"TACKLE", "SCIVOLATA", "CAMBIO"};
+        String[] names = keeper ? new String[] {"PASSA", "LANCIO", ""}
+                : sc.basket ? (att ? new String[] {"PASSAGGIO", "TIRO", "FINTA"} : new String[] {"RUBA", "STOPPATA", "CAMBIO"})
+                : sc.hockey ? (att ? new String[] {"PASSAGGIO", "TIRO", "DRIBBLING"} : new String[] {"BASTONE", "CARICA", "CAMBIO"})
+                : att ? new String[] {"PASSAGGIO", "TIRO", "DRIBBLING"} : new String[] {"TACKLE", "SCIVOLATA", "CAMBIO"};
         int[] imgs = {Img.BTN_A, Img.BTN_B, Img.BTN_C};
         float bs = Controls.size(sw, sh);
         float wait = sc.dribbleWait();
@@ -134,7 +136,7 @@ public final class Hud {
     }
 
     /** Colore di ogni campo nelle schede. */
-    private static final int[] FIELD_COLORS = {0xFF81D4FA, 0xFFFFCC80, 0xFFA5D6A7, 0xFFCE93D8};
+    private static final int[] FIELD_COLORS = {0xFF81D4FA, 0xFFFFCC80, 0xFFA5D6A7, 0xFFCE93D8, 0xFFB3E5FC, 0xFFFFAB91};
 
     /**
      * Tocco sul menu con il campo lv scelto: campo * Foes.COUNT + avversario se cade su un riquadro, -2 - campo se cade sulla
@@ -155,7 +157,7 @@ public final class Hud {
     private static void menu(Match w, Painter p, float sw, float sh, float s) {
         p.rect(0, 0, sw, sh, 0x90000000);
         p.text("CALCETTO SAVANA", sw / 2, 0.95f * s, 0.7f * s, Painter.ALIGN_CENTER, 0xFFFFE082);
-        p.text("Robot contro le belve: scegli il campo, batti una squadra per sbloccare la successiva", sw / 2, 1.52f * s, 0.34f * s, Painter.ALIGN_CENTER, WHITE);
+        p.text("Robot contro le belve: scegli campo o sport, batti una squadra per sbloccare la successiva", sw / 2, 1.52f * s, 0.34f * s, Painter.ALIGN_CENTER, WHITE);
         for (int pos = 0; pos < Match.ORDER.length; pos++) {          // schede dei campi, dal più piccolo al più grande
             int fl = Match.ORDER[pos];
             float[] t = tab(pos, sw, sh);
@@ -167,7 +169,7 @@ public final class Hud {
             p.text(Match.format(fl), t[0] + t[2] / 2, t[1] + 0.92f * s, 0.3f * s, Painter.ALIGN_CENTER, sel ? WHITE : 0xFF90A4AE);
         }
         int lv = w.level;
-        p.text(Soccer.PLAYERS[lv] + " contro " + Soccer.PLAYERS[lv] + "  -  " + Match.SUBTITLES[lv], sw / 2, 3.38f * s, 0.28f * s, Painter.ALIGN_CENTER, 0xFFB0BEC5);
+        p.text(Match.format(lv).toLowerCase() + "  -  " + Match.SUBTITLES[lv], sw / 2, 3.38f * s, 0.28f * s, Painter.ALIGN_CENTER, 0xFFB0BEC5);
         {
             for (int f = 0; f < Foes.COUNT; f++) {
                 float[] c = card(f, sw, sh);
@@ -224,7 +226,7 @@ public final class Hud {
         float sz = 1.1f * s, step = 3.6f * s, y0 = 5.3f * s;
         int[] icons = {Img.COIN, Img.GEM_FULL};
         boolean[] owned = {w.coinOwned || w.coinSaved(), w.gemOwned || w.gemSaved()};
-        String[] names = {"Gettone: gol dalla tua metà campo", "Gemma: tre gol"};
+        String[] names = {Match.coinText(w.level), Match.gemText(w.level)};
         for (int i = 0; i < 2; i++) {
             float x = sw / 2 + (i - 0.5f) * step * 1.3f;
             p.image(icons[i], x - sz / 2, y0, sz, sz, false, owned[i] ? 1f : 0.25f);

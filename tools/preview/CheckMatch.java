@@ -15,7 +15,9 @@ public class CheckMatch {
     }
 
     public static void main(String[] a) {
-        for (int lv = 0; lv < Soccer.LEVELS; lv++) matches(lv);
+        for (int lv = 0; lv < 4; lv++) matches(lv);
+        hockey();
+        basket();
         match();
         foes();
         buttons();
@@ -37,7 +39,107 @@ public class CheckMatch {
         return s;
     }
 
-    static String name(int lv) { return new String[] {"calcetto", "campo grande", "campo piccolo 3 contro 3", "campo a otto"}[lv]; }
+    static String name(int lv) { return new String[] {"calcetto", "campo grande", "campo piccolo 3 contro 3", "campo a otto", "hockey", "basket"}[lv]; }
+
+    /** Hockey: partite intere che finiscono, il disco resta sul ghiaccio (quasi sempre a terra), si pattina più veloci. */
+    static void hockey() {
+        int gr = 0, gm = 0, ends = 0, ground = 0, frames = 0, saves = 0;
+        boolean inside = true;
+        float top = 0f;
+        for (int k = 0; k < 4; k++) {
+            Soccer s = new Soccer(k * 31 + 3, 4, Foes.LADDER[k * 2]);
+            s.autopilot = true;
+            for (int i = 0; i < 120 * 420 && s.phase != Soccer.END; i++) {
+                s.step(DT, 0, 0, false, false, false);
+                if (Float.isNaN(s.bx + s.by + s.bz) || Math.abs(s.bx) > s.HX + 0.01f || Math.abs(s.bz) > s.HZ + s.GD + 0.01f || s.by < 0) inside = false;
+                for (Soccer.P q : s.p) { if (Math.abs(q.x) > s.HX || Math.abs(q.z) > s.HZ) inside = false; if (q.team == Soccer.ROBOTS && q.state == Soccer.RUN) top = Math.max(top, q.speed()); }
+                if (s.phase == Soccer.PLAY && (s.owner < 0 || !s.p[s.owner].keeper)) { frames++; if (s.by < Soccer.BR + 0.15f) ground++; }   // (in mano al portiere non conta)
+            }
+            if (s.phase == Soccer.END) ends++;
+            gr += s.goalsR; gm += s.goalsM; saves += s.saves[0] + s.saves[1];
+        }
+        ok(inside, "hockey: disco e giocatori sempre dentro la pista");
+        ok(ends == 4, "hockey: le partite finiscono: " + ends + "/4");
+        ok(gr >= 3 && gm >= 2 && saves > 4, "hockey: segnano sia i robot (" + gr + ") sia gli avversari (" + gm + "), i portieri parano (" + saves + ")");
+        ok(ground > frames * 0.85f, "hockey: il disco scivola sul ghiaccio (" + (100 * ground / Math.max(1, frames)) + "% del tempo a terra)");
+        ok(top > Soccer.SPEED * 1.1f, "hockey: sui pattini si va più forte che a piedi (" + top + " m/s contro " + Soccer.SPEED + ")");
+        Soccer s = new Soccer(5, 4, Foes.BABOONS);
+        idle(s, 200);
+        s.bx = 0; s.bz = -8f; s.by = Soccer.BR; s.bvx = 0; s.bvz = 12f; s.bvy = 0; s.owner = -1;
+        for (Soccer.P q : s.p) { q.x = -s.HX + 0.5f; q.z = -s.HZ + 1f + q.idx; }
+        float z0 = s.bz;
+        for (int i = 0; i < 160; i++) s.step(DT, 0, 0, false, false, false);
+        Soccer t = new Soccer(5, 0, Foes.BABOONS);
+        idle(t, 200);
+        t.bx = 0; t.bz = -8f; t.by = Soccer.BR; t.bvx = 0; t.bvz = 12f; t.bvy = 0; t.owner = -1;
+        for (Soccer.P q : t.p) { q.x = -t.HX + 0.5f; q.z = -t.HZ + 1f + q.idx; }
+        for (int i = 0; i < 160; i++) t.step(DT, 0, 0, false, false, false);
+        ok(s.bz - z0 > (t.bz - z0) * 1.15f, "hockey: il disco scivola più lontano del pallone sull'erba (" + (s.bz - z0) + " m contro " + (t.bz - z0) + " m in un secondo e un terzo)");
+    }
+
+    /**
+     * Basket: niente portieri (in panchina, non toccano mai il pallone), canestri da due e da tre, partite che finiscono con
+     * punti per entrambi, il tiro in volo non si tocca, il salto davanti al tiratore stoppa.
+     */
+    static void basket() {
+        int ends = 0, gr = 0, gm = 0, threes = 0;
+        boolean bench = true, inside = true, flyOk = true;
+        for (int k = 0; k < 4; k++) {
+            Soccer s = new Soccer(k * 53 + 11, 5, Foes.LADDER[k * 2 + 1]);
+            s.autopilot = true;
+            int tot = 0;
+            for (int i = 0; i < 120 * 420 && s.phase != Soccer.END; i++) {
+                boolean fly = s.shotFly;
+                s.step(DT, 0, 0, false, false, false);
+                if (s.owner == 0 || s.owner == s.N) bench = false;
+                if (fly && s.shotFly && s.owner >= 0) flyOk = false;
+                if (Float.isNaN(s.bx + s.by + s.bz) || Math.abs(s.bx) > s.HX + 0.01f || Math.abs(s.bz) > s.HZ + 0.01f || s.by < 0) inside = false;
+                if (s.goalsR + s.goalsM != tot) { if (s.lastPts == 3) threes++; tot = s.goalsR + s.goalsM; }
+            }
+            if (s.phase == Soccer.END) ends++;
+            gr += s.goalsR; gm += s.goalsM;
+        }
+        ok(inside, "basket: pallone e giocatori sempre dentro il campo");
+        ok(ends == 4, "basket: le partite finiscono: " + ends + "/4");
+        ok(bench, "basket: i portieri restano in panchina e non toccano mai il pallone");
+        ok(flyOk, "basket: un tiro in volo verso il ferro non lo prende nessuno");
+        ok(gr >= 4 && gm >= 8, "basket: punti per entrambi (robot " + gr + ", avversari " + gm + ", triple " + threes + ")");
+        // tiri sicuri da vicino e da lontano: due punti dentro la linea, tre fuori
+        int two = 0, three = 0, made = 0, n = 0;
+        for (int g = 0; g < 40; g++) {
+            Soccer s = new Soccer(77 + g, 5, Foes.BABOONS);
+            idle(s, 200);
+            Soccer.P c = s.p[2];
+            for (Soccer.P o : s.p) if (o.team == Soccer.MONKEYS) { o.x = 6; o.z = -10; }
+            float d = g < 20 ? 2.5f + g * 0.1f : s.THREE + 0.6f + (g - 20) * 0.05f;
+            c.x = 0.3f; c.z = s.HOOP_Z - d; c.yaw = 0; c.state = Soccer.RUN;
+            s.owner = 2; s.ctrl = 2;
+            s.step(DT, 0, 0, false, false, false);
+            int before = s.goalsR;
+            s.fireBasket(c, 1f, 0f);
+            for (int i = 0; i < 400 && s.goalsR == before; i++) s.step(DT, 0, 0, false, false, false);
+            n++;
+            if (s.goalsR > before) { made++; if (s.goalsR - before == 2 && g < 20) two++; if (s.goalsR - before == 3 && g >= 20) three++; }
+        }
+        ok(made > 8 && two + three == made && three > 0 && two > 0, "basket: dentro la linea si fanno due punti (" + two + "), fuori tre (" + three + "); entrati " + made + "/" + n);
+        // stoppata: un robot che salta davanti al tiratore
+        int blocked = 0;
+        for (int g = 0; g < 40; g++) {
+            Soccer s = new Soccer(300 + g, 5, Foes.BABOONS);
+            idle(s, 200);
+            Soccer.P m = s.p[s.N + 2], d = s.p[3];
+            m.x = 0; m.z = -s.HOOP_Z + 4f; m.yaw = (float) Math.PI; m.state = Soccer.RUN;
+            d.x = 0; d.z = m.z - 1.0f; d.state = Soccer.LEAP; d.y = 0.4f; d.vy = 2f;
+            s.owner = s.N + 2;
+            int b0 = s.blocks[Soccer.ROBOTS];
+            s.fireBasket(m, -1f, 0f);
+            if (s.blocks[Soccer.ROBOTS] > b0) blocked++;
+        }
+        ok(blocked > 15, "basket: saltando davanti al tiratore si stoppa il tiro (" + blocked + "/40)");
+        Match w = new Match(new MemorySave());
+        w.start(5);
+        ok(w.gemTotal == 20 && w.soccer.basket && Match.format(5).startsWith("5"), "basket: la gemma vale venti punti, si gioca 5 contro 5");
+    }
 
     /** Partite intere col pilota automatico: finiscono, il pallone resta nel campo, segnano entrambe le squadre. */
     static void matches(int lv) {
@@ -188,7 +290,7 @@ public class CheckMatch {
         boolean onTarget = true;
         float[] side = new float[2];
         float[][] dirs = {{0.4f, 1f}, {-0.4f, 1f}, {1f, 0.1f}, {-1f, 0f}, {0f, 1f}, {0.8f, -0.6f}};
-        for (int lv = 0; lv < Soccer.LEVELS; lv++) for (int k = 0; k < dirs.length; k++) {
+        for (int lv = 0; lv < 5; lv++) for (int k = 0; k < dirs.length; k++) {
             float[] dv = dirs[k];
             for (float sx0 : new float[] {0f, 6f, -6f}) {
                 Soccer t = new Soccer(3, lv);
@@ -223,7 +325,7 @@ public class CheckMatch {
 
         // mira: con la levetta appena inclinata da un lato il tiro va sempre da quel lato, da qualunque punto e qualunque portiere
         int wrong = 0, total = 0;
-        for (int lv = 0; lv < Soccer.LEVELS; lv++) for (float jx : new float[] {0.05f, 0.12f, 0.3f, 1f}) for (int sgn = -1; sgn <= 1; sgn += 2)
+        for (int lv = 0; lv < 5; lv++) for (float jx : new float[] {0.05f, 0.12f, 0.3f, 1f}) for (int sgn = -1; sgn <= 1; sgn += 2)
             for (float sx0 : new float[] {0f, 5f, -5f}) for (float kx : new float[] {-1f, 1f}) {
                 Soccer t = new Soccer(11, lv);
                 idle(t, 200);

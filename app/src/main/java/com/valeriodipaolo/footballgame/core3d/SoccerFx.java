@@ -73,6 +73,7 @@ final class SoccerFx {
 
     void update(Soccer s, float dt) {
         if (dt <= 0f) return;
+        sport = s.sport;
         events(s);
         updateNets(s, dt);
         updateParts(dt);
@@ -82,7 +83,7 @@ final class SoccerFx {
 
     /** Cosa è appena successo: gol, scivolate, tiri forti, portieri che atterrano. */
     private void events(Soccer s) {
-        if ((s.phase == Soccer.GOAL || s.phase == Soccer.END) && lastPhase == Soccer.PLAY && Math.abs(s.bz) > s.HZ) {
+        if ((s.phase == Soccer.GOAL || s.phase == Soccer.END) && lastPhase == Soccer.PLAY && (Math.abs(s.bz) > s.HZ || s.basket)) {
             shake = 0.5f;
             confetti(s, s.bz > 0 ? Soccer.ROBOTS : Soccer.MONKEYS);
         }
@@ -163,7 +164,11 @@ final class SoccerFx {
     }
 
     /** Zolle d'erba e terra che saltano via da (x, z), spinte nella direzione (vx, vz). */
+    /** Sport della partita: sul ghiaccio le zolle sono schegge di ghiaccio, sul cemento del basket non ce ne sono. */
+    private int sport;
+
     private void clods(float x, float z, float vx, float vz, int n) {
+        if (sport == Soccer.BASKET) return;
         for (int k = 0; k < n; k++) {
             int i = slot();
             type[i] = CLOD;
@@ -175,7 +180,8 @@ final class SoccerFx {
             size[i] = 0.022f + rnd.nextFloat() * 0.03f;
             boolean dirt = rnd.nextFloat() < 0.35f;
             float sh = 0.8f + rnd.nextFloat() * 0.4f;
-            if (dirt) { cr[i] = 0.36f * sh; cg[i] = 0.26f * sh; cb[i] = 0.15f * sh; }
+            if (sport == Soccer.HOCKEY) { cr[i] = 0.86f * sh; cg[i] = 0.92f * sh; cb[i] = 0.98f * sh; size[i] *= 0.6f; }   // neve di ghiaccio grattato
+            else if (dirt) { cr[i] = 0.36f * sh; cg[i] = 0.26f * sh; cb[i] = 0.15f * sh; }
             else { cr[i] = 0.22f * sh; cg[i] = 0.5f * sh; cb[i] = 0.12f * sh; }
             spinA[i] = rnd.nextFloat() * 6.283f; spinVA[i] = (rnd.nextFloat() - 0.5f) * 20f;
             spinB[i] = 0f; spinVB[i] = 0f;

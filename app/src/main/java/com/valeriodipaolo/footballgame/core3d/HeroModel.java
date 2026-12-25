@@ -612,6 +612,11 @@ public final class HeroModel {
     public float[] pose;
     public static final int P_LEG_A = 0, P_LEG_B = 1, P_KNEE_A = 2, P_KNEE_B = 3, P_ARM_A = 4, P_ARM_B = 5, P_ELB_A = 6, P_ELB_B = 7,
             P_SPREAD_A = 8, P_SPREAD_B = 9, P_LEG_SPREAD = 10, P_ANK_A = 11, P_ANK_B = 12, P_COUNT = 13;
+    /**
+     * Braccia imposte da fuori mentre le gambe seguono la corsa normale (null = braccia libere): braccio sinistro e destro,
+     * gomiti, apertura delle due braccia, come in pose.
+     */
+    public float[] arms;
     /** Velocità con cui si raggiunge la posa imposta (più alta = più secca). */
     public float poseRate = 26f;
     private boolean wasGround = true;
@@ -715,6 +720,9 @@ public final class HeroModel {
             tArmA = pose[P_ARM_A]; tArmB = pose[P_ARM_B]; tElbA = pose[P_ELB_A]; tElbB = pose[P_ELB_B];
             tSpread = pose[P_SPREAD_A]; tSpreadB = pose[P_SPREAD_B]; tLegSpread = pose[P_LEG_SPREAD]; tAnkA = pose[P_ANK_A]; tAnkB = pose[P_ANK_B];
             tTuck = 0f;
+        }
+        if (!posed && arms != null) {                        // solo le braccia imposte (il bastone, il palleggio): le gambe corrono
+            tArmA = arms[0]; tArmB = arms[1]; tElbA = arms[2]; tElbB = arms[3]; tSpread = arms[4]; tSpreadB = arms[5];
         }
         float k = first ? 1f : Math.min(1f, dt * (posed ? poseRate : air || spin ? 28f : gp[12] > 0 ? 60f : 32f));   // il ciclo reale segue le pose senza ritardo
         sLegA = lerp(sLegA, tLegA, k); sLegB = lerp(sLegB, tLegB, k);

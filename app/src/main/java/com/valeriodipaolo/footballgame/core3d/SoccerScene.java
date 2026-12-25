@@ -9,13 +9,17 @@ import com.valeriodipaolo.footballgame.core.Img;
  */
 public final class SoccerScene {
     private Mesh sky, savanna, pitchMesh, lines, boards, posts, net, goal, ball, ring, marker, flood, lamps, mound, blob;
+    /** Hockey e basket: canestro (telaio e retina), bastone e pattini dei robot. */
+    private Mesh hoop, hoopNet, stick, skates;
     private Mesh[] trees;
     private float[][] treePos, moundPos;
     private SoccerModels.Monkey mk;
     private final HeroModel[] heroes = new HeroModel[Soccer.MAX];
     private final float[] view = new float[16], proj = new float[16], m = new float[16], mb = new float[16], ml = new float[16];
     private final float[] ballRot = Mat4.identity(), tmp = new float[16], tmp2 = new float[16], lm = new float[16];
-    private float camX, camZ, lbx, lbz, lastT = -1;
+    private float camX, camZ, lbx, lbz, lastT = -1, puckSpin;
+    /** Dove sta ogni robot in questo fotogramma (per il bastone e i pattini). */
+    private final float[][] robotBase = new float[Soccer.MAX][16];
     private boolean camInit;
     private final float[] ident = Mat4.identity();
 
@@ -29,14 +33,18 @@ public final class SoccerScene {
         float sc = Math.max(s.SX, s.SZ);                              // nel campo grande alberi e montagnole stanno più lontani
         sky = SoccerModels.skyDome();
         savanna = SoccerModels.savanna();
-        pitchMesh = SoccerModels.pitch(s);
-        lines = SoccerModels.lines(s);
+        pitchMesh = s.hockey ? SportModels.ice(s) : s.basket ? SportModels.court(s) : SoccerModels.pitch(s);
+        lines = s.hockey ? SportModels.rinkLines(s) : s.basket ? SportModels.courtLines(s) : SoccerModels.lines(s);
+        hoop = s.basket ? SportModels.hoopFrame(s) : null;
+        hoopNet = s.basket ? SportModels.hoopNet(s) : null;
+        stick = s.hockey ? SportModels.stick() : null;
+        skates = s.hockey ? SportModels.skates() : null;
         boards = SoccerModels.boards(s);
         posts = SoccerModels.cagePosts(s);
         net = SoccerModels.cageNet(s);
         goal = SoccerModels.goalFrame(s);
         fx.build(s);
-        ball = SoccerModels.ball(Soccer.BR);
+        ball = s.hockey ? SportModels.puck() : s.basket ? SportModels.basketBall(Soccer.BR) : SoccerModels.ball(Soccer.BR);
         ring = SoccerModels.ring();
         marker = SoccerModels.marker();
         flood = SoccerModels.floodlight();
@@ -103,9 +111,18 @@ public final class SoccerScene {
         g.draw(net, id, 1, 1, 1, 0.6f, 0);                                    // trasparente: prima delle reti delle porte, che le stanno davanti
         for (int sgn = -1; sgn <= 1; sgn += 2) {
             Mat4.setIdentity(m);
+            if (s.basket) {                                                   // canestri: il ferro sul centro, il tabellone verso il fondo
+                Mat4.translate(m, 0, 0, sgn * s.HOOP_Z);
+                if (sgn < 0) Mat4.rotateY(m, (float) Math.PI);
+                g.draw(hoop, m, 1, 1, 1, 1, 0.1f);
+                float sw = s.rimT > 0 && Math.signum(s.bz) == sgn ? 0.05f * (float) Math.sin(s.time * 40f) * s.rimT : 0f;   // la retina trema
+                if (Math.abs(sw) > 1e-4f) { Mat4.translate(m, 0, s.GH, 0); Mat4.rotateX(m, sw); Mat4.translate(m, 0, -s.GH, 0); }
+                g.draw(hoopNet, m, 1, 1, 1, 1, 0.1f);
+                continue;
+            }
             Mat4.translate(m, 0, 0, sgn * s.HZ);
             if (sgn < 0) Mat4.rotateY(m, (float) Math.PI);
-            g.draw(goal, m, 1, 1, 1, 1, 0.1f);
+            g.draw(goal, m, s.hockey ? 0.95f : 1, s.hockey ? 0.28f : 1, s.hockey ? 0.24f : 1, 1, 0.1f);     // le porte dell'hockey sono rosse
             g.draw(fx.nets[sgn > 0 ? 0 : 1], m, 1, 1, 1, 1, 0.15f);
         }
         for (int i = 0; i < 4; i++) {
@@ -138,9 +155,26 @@ public final class SoccerScene {
         boolean monkeysWin = party && (s.phase == Soccer.END ? winner == Soccer.MONKEYS : s.bz < 0);
         for (int i = 0; i < s.N; i++) drawRobot(g, s, s.p[i], heroes[i], robotsWin, monkeysWin);
         for (int i = 0; i < s.N; i++) drawMonkey(g, s, s.p[s.N + i], monkeysWin, robotsWin);
+        if (s.hockey) for (int i = 0; i < s.N; i++) {                      // il bastone e i pattini seguono il robot
+            Soccer.P q = s.p[i];
+            if (q.keeper && (q.state == Soccer.DIVE || q.state == Soccer.HOLD)) continue;
+            g.draw(skates, robotBase[i], 1, 1, 1, 1, 0);
+            if (q.state == Soccer.TACKLE || q.state == Soccer.DOWN) continue;
+            Mat4.setIdentity(tmp);
+            if (q.state == Soccer.KICK) {                                  // tiro e passaggio: il bastone va indietro e frusta il disco
+                float u = clamp01(q.stT / 0.26f), sw = u < 0.35f ? -0.9f * smooth01(u / 0.35f) : -0.9f + 1.4f * smooth01((u - 0.35f) / 0.65f);
+                Mat4.translate(tmp, 0.22f, 1.05f, -0.05f); Mat4.rotateY(tmp, -0.5f * sw); Mat4.rotateX(tmp, -0.25f * sw); Mat4.translate(tmp, -0.22f, -1.05f, 0.05f);
+            } else {
+                float sw = 0.12f * (float) Math.sin(q.runPhase * 1.7f) * Math.min(1f, q.speed() / 5f);   // pattinando il bastone ondeggia
+                Mat4.translate(tmp, 0.22f, 1.05f, -0.05f); Mat4.rotateY(tmp, sw); Mat4.translate(tmp, -0.22f, -1.05f, 0.05f);
+            }
+            Mat4.mul(tmp2, robotBase[i], tmp);
+            g.draw(stick, tmp2, 1, 1, 1, 1, 0);
+        }
         // ombre di contatto: dove il corpo toglie il cielo al prato (sotto i piedi e la pancia), oltre all'ombra del sole
         for (int i = 0; i < 2 * s.N; i++) {
             Soccer.P q = s.p[i];
+            if (s.benched(q)) continue;
             float a = 0.62f * clamp01(1f - q.y / 0.9f);
             if (a <= 0.01f) continue;
             boolean robot = q.team == Soccer.ROBOTS;
@@ -184,9 +218,17 @@ public final class SoccerScene {
         }
         lbx = s.bx; lbz = s.bz;
         Mat4.setIdentity(m);
-        Mat4.translate(m, s.bx, s.by, s.bz);
-        Mat4.mul(mb, m, ballRot);
-        g.draw(ball, mb, 1, 1, 1, 1, 0.05f);
+        if (s.hockey) {                                                     // il disco scivola piatto e gira su se stesso
+            puckSpin += dl * 3f;
+            Mat4.translate(m, s.bx, s.by - Soccer.BR + 0.04f, s.bz);
+            Mat4.rotateY(m, puckSpin);
+            if (s.by > Soccer.BR + 0.05f) Mat4.rotateX(m, 0.4f * (float) Math.sin(s.time * 9f));   // in volo sfarfalla
+            g.draw(ball, m, 1, 1, 1, 1, 0.05f);
+        } else {
+            Mat4.translate(m, s.bx, s.by, s.bz);
+            Mat4.mul(mb, m, ballRot);
+            g.draw(ball, mb, 1, 1, 1, 1, 0.05f);
+        }
         fx.draw(g, id);
 
         // il panorama fotografico attorno alla camera (si sposta con lei: è lontanissimo), così com'è, senza luce né nebbia. Per
@@ -294,6 +336,8 @@ public final class SoccerScene {
     }
 
     private static float lerp(float a, float b, float t) { return a + (b - a) * t; }
+
+    private final float[][] robotArms = new float[Soccer.MAX][6];
 
     private void drawRobot(Gfx3D g, Soccer s, Soccer.P q, HeroModel h, boolean party, boolean sad) {
         float dt = animDt(s);
@@ -438,6 +482,21 @@ public final class SoccerScene {
             h.poseRate = 45f;
         }
         h.pose = posed ? pose : null;
+        h.arms = null;
+        if (!posed && !party && !sad && (s.hockey || s.basket)) {
+            float[] a = robotArms[q.idx];
+            if (s.hockey) {                                         // il bastone con due mani: la sinistra in alto, la destra più giù
+                a[0] = -0.75f; a[1] = -0.35f; a[2] = -0.9f; a[3] = -0.35f; a[4] = -0.05f; a[5] = 0.25f;
+                h.arms = a;
+            } else if (s.owner == pi && !q.keeper) {                // palleggio: la mano destra accompagna il pallone su e giù
+                float down = clamp01((s.by - Soccer.BR) / 0.78f);
+                a[0] = -0.45f; a[1] = -0.35f - 0.35f * down; a[2] = -0.7f; a[3] = -0.25f - 0.6f * (1f - down); a[4] = 0.25f; a[5] = 0.35f;
+                h.arms = a;
+            } else if (q.state == Soccer.LEAP) {                    // stoppata: braccia tese in alto
+                a[0] = -2.9f; a[1] = -2.9f; a[2] = -0.1f; a[3] = -0.1f; a[4] = 0.25f; a[5] = 0.25f;
+                h.arms = a;
+            }
+        }
         if (rate > 0) follow(pi, roll, lift, rate, dt);
         Mat4.setIdentity(m);
         Mat4.translate(m, q.x, q.y + hop + vLift[pi] - drop, q.z);
@@ -481,6 +540,8 @@ public final class SoccerScene {
             Mat4.rotateX(m, -0.12f * (float) Math.sin(clamp01(q.stT / 0.26f) * Math.PI));
         }
         if (posed) ground = true;
+        System.arraycopy(m, 0, robotBase[q.idx], 0, 16);
+        if (s.benched(q)) ground = true;
         h.draw(g, m, s.time, party || sad ? 0f : q.vx, party || sad ? 0f : q.vy, party || sad ? 0f : q.vz, ground,
                 false, 0f, q.runPhase);                           // il dribbling è una giravolta del corpo, con le braccia giù
     }

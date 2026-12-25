@@ -64,6 +64,18 @@ public class Frames {
             SoccerScene scene = new SoccerScene();
             if (name.startsWith("menu")) {
                 dump(m, scene, g, out, name, null, true);
+            } else if (name.startsWith("sp")) {                     // sport con un avversario: sp<campo><squadra><fase 0..2>
+                int lv = name.charAt(2) - '0', f = name.charAt(3) - '0', k = name.charAt(4) - '0';
+                m.start(lv, f);
+                m.soccer.autopilot = true;
+                play(m, scene, g, new float[] {0.5f, 6f, 14f, 9f}[k]);
+                if (k == 3) {                                           // fase 3: da vicino, sul pallone (o sul disco)
+                    Soccer s = m.soccer;
+                    scene.fixedCam = new float[] {s.bx + 2.2f, 2.4f, s.bz - 3.6f, s.bx, 0.9f, s.bz};
+                    if (s.basket) scene.fixedCam = new float[] {1.8f, 2.6f, s.dirZ(s.bz) * (s.HOOP_Z - 5.5f), 0, 2.2f, s.dirZ(s.bz) * s.HOOP_Z};
+                    play(m, scene, g, s.time + 0.05f);
+                }
+                dump(m, scene, g, out, name, null, true);
             } else if (name.startsWith("m")) {
                 int lv = name.charAt(1) - '0', k = name.charAt(3) - '0';
                 m.start(lv);

@@ -10,15 +10,17 @@ public final class Match {
     public static final int PLAYING = 0, WON = 2, GAME_OVER = 3, MENU = 4;
     private static final float STEP = 1f / 120f;
     /** Chiavi di salvataggio dei traguardi per campo (il primo è la stessa del livello 48 di platformGameMobile). */
-    private static final String[] IDS = {"l47", "big", "small", "eight"};
+    private static final String[] IDS = {"l47", "big", "small", "eight", "hockey", "basket"};
     /** Nomi dei campi, per il menu e il tabellone. */
-    public static final String[] TITLES = {"CALCETTO NELLA SAVANA", "CAMPO GRANDE", "CAMPO PICCOLO", "CAMPO A OTTO"};
+    public static final String[] TITLES = {"CALCETTO NELLA SAVANA", "CAMPO GRANDE", "CAMPO PICCOLO", "CAMPO A OTTO", "HOCKEY SUL GHIACCIO", "BASKET NELLA SAVANA"};
     /** Nome breve sulle schede del menu. */
-    public static final String[] TABS = {"CALCETTO", "CAMPO GRANDE", "CAMPO PICCOLO", "CAMPO A OTTO"};
+    public static final String[] TABS = {"CALCETTO", "CAMPO GRANDE", "CAMPO PICCOLO", "CAMPO A OTTO", "HOCKEY", "BASKET"};
     public static final String[] SUBTITLES = {"Campo 20 x 32 m, porte da 3,6 m", "Campo 28 x 44 m, porte da 5,2 m",
-            "Campo 16 x 25 m, porte da 3,6 m", "Campo 32 x 52 m, porte da 6 m"};
+            "Campo 16 x 25 m, porte da 3,6 m", "Campo 32 x 52 m, porte da 6 m",
+            "Pista di ghiaccio 18 x 34 m, porte da 2,1 m, si pattina e il disco scivola",
+            "Campo 15 x 28 m, canestri a 3,05 m: da lontano vale tre punti; il portiere va in panchina"};
     /** Ordine dei campi nel menu: dal più piccolo al più grande. */
-    public static final int[] ORDER = {2, 0, 1, 3};
+    public static final int[] ORDER = {2, 0, 1, 3, 4, 5};
     /** Campo della partita (0 calcetto, 1 grande, 2 piccolo 3 contro 3, 3 a otto); nel menu è il campo scelto nelle schede. */
     public int level;
     /** Squadra avversaria (Foes): si sblocca battendo la precedente sullo stesso campo. */
@@ -75,7 +77,17 @@ public final class Match {
     }
 
     /** "3 contro 3" e così via: quanti giocatori per squadra nel campo lv. */
-    public static String format(int lv) { return Soccer.PLAYERS[lv] + " CONTRO " + Soccer.PLAYERS[lv]; }
+    public static String format(int lv) { int n = Soccer.PLAYERS[lv] - (Soccer.sportOf(lv) == Soccer.BASKET ? 1 : 0); return n + " CONTRO " + n; }
+
+    /** Traguardo della gemma: tre gol (a basket venti punti). */
+    public static int gemGoal(int lv) { return Soccer.sportOf(lv) == Soccer.BASKET ? 20 : 3; }
+
+    /** Come si ottengono gettone e gemma, per la schermata finale. */
+    public static String coinText(int lv) {
+        int sp = Soccer.sportOf(lv);
+        return sp == Soccer.BASKET ? "Gettone: un canestro da tre" : sp == Soccer.HOCKEY ? "Gettone: rete dalla tua metà pista" : "Gettone: gol dalla tua metà campo";
+    }
+    public static String gemText(int lv) { return Soccer.sportOf(lv) == Soccer.BASKET ? "Gemma: venti punti" : "Gemma: tre gol"; }
 
     /** Partite giocate da quando il gioco è aperto: ogni partita (anche la rivincita) va in modo diverso. */
     private int played;
@@ -86,6 +98,7 @@ public final class Match {
         unlockedNext = false;
         stateTime = 0;
         score = gems = 0;
+        gemTotal = gemGoal(level);
         coinOwned = gemOwned = false;
         toast = null;
         toastTime = 0;
@@ -155,19 +168,19 @@ public final class Match {
         if (state != PLAYING) { s.step(dt, 0, 0, false, false, false); return; }
         s.step(dt, joyX, joyY, b0 || pend[0], b1 || pend[1], b2 || pend[2]);
         pend[0] = pend[1] = pend[2] = false;
-        score = s.goalsR * 500;
+        score = s.goalsR * (s.basket ? 100 : 500);
         gems = Math.min(gemTotal, s.goalsR);
         if (!gemOwned && s.goalsR >= gemTotal) {
             gemOwned = true;
             save.set(key(level, foe) + "_gem");
             score += 1000;
-            toast = "Gemma completa: tre gol!";
+            toast = s.basket ? "Gemma completa: venti punti!" : "Gemma completa: tre gol!";
             toastTime = 2.2f;
         }
         if (s.longGoal && !coinOwned) {
             coinOwned = true;
             save.set(key(level, foe) + "_coin");
-            toast = "Gettone d'oro: gol dalla tua metà campo!";
+            toast = s.basket ? "Gettone d'oro: canestro da tre!" : s.hockey ? "Gettone d'oro: rete dalla tua metà pista!" : "Gettone d'oro: gol dalla tua metà campo!";
             toastTime = 2.4f;
         }
         if (s.phase == Soccer.END) {
