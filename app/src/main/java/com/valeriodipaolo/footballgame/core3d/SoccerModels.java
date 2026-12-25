@@ -292,7 +292,7 @@ final class SoccerModels {
         return m;
     }
 
-    /** Linee bianche del campo: perimetro, metà campo, cerchio, aree a semicerchio e dischetti. */
+    /** Linee bianche del campo: perimetro, metà campo, cerchio, aree di rigore rettangolari (con l'area piccola) e dischetti. */
     static Mesh lines(Soccer f) {
         MeshBuilder b = new MeshBuilder();
         b.color(246, 246, 240);
@@ -304,12 +304,15 @@ final class SoccerModels {
         disc(b, 0, 0, 0.13f, y);
         for (int s = -1; s <= 1; s += 2) {
             float gz = s * hz;
-            // area: due quarti di cerchio di 5 m attorno ai pali, uniti da un tratto dritto (come nel calcio a 5)
-            float r = f.AREA;
-            float pi = (float) Math.PI;
-            arc(b, -f.GW, gz, r, s > 0 ? pi : 0.5f * pi, s > 0 ? 1.5f * pi : pi, w, y, 18);
-            arc(b, f.GW, gz, r, s > 0 ? 1.5f * pi : 0, s > 0 ? 2f * pi : 0.5f * pi, w, y, 18);
-            flat(b, -f.GW, gz - s * r, f.GW, gz - s * r, w, y);
+            // area di rigore rettangolare: larga quanto la porta più l'area per parte, profonda quanto l'area
+            float r = f.AREA, ax = Math.min(hx - 0.6f, f.GW + r);
+            flat(b, -ax, gz, -ax, gz - s * r, w, y);
+            flat(b, ax, gz, ax, gz - s * r, w, y);
+            flat(b, -ax - w / 2, gz - s * r, ax + w / 2, gz - s * r, w, y);
+            float sa = Math.min(ax - 0.8f, f.GW + r * 0.4f), sd = r * 0.4f;          // l'area piccola davanti alla porta
+            flat(b, -sa, gz, -sa, gz - s * sd, w, y);
+            flat(b, sa, gz, sa, gz - s * sd, w, y);
+            flat(b, -sa - w / 2, gz - s * sd, sa + w / 2, gz - s * sd, w, y);
             disc(b, 0, gz - s * 6f * f.SZ, 0.12f, y);
             disc(b, 0, gz - s * 10f * f.SZ, 0.12f, y);
         }

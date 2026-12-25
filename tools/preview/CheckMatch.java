@@ -290,8 +290,26 @@ public class CheckMatch {
         kp.step(DT, dx / dl, dz / dl, true, false, false);
         kp.step(DT, dx / dl, dz / dl, true, false, false);
         kp.step(DT, dx / dl, dz / dl, false, false, false);
-        float cos = (kp.bvx * dx + kp.bvz * dz) / ((float) Math.hypot(kp.bvx, kp.bvz) * dl);   // il passaggio anticipa il compagno che corre
-        ok(held && waits && kp.owner < 0 && kp.ctrl == tgt && cos > 0.7f, "il portiere aspetta il tasto e passa al compagno nella direzione della levetta (" + kp.ctrl + ", " + cos + ")");
+        Soccer.P rc = kp.p[kp.ctrl];                                     // il compagno scelto: nella direzione della levetta, e il pallone va a lui
+        float rx = rc.x - kp.p[0].x, rz = rc.z - kp.p[0].z, rl = (float) Math.hypot(rx, rz);
+        float cosDir = (rx * dx + rz * dz) / (rl * dl);
+        float cos = (kp.bvx * rx + kp.bvz * rz) / ((float) Math.hypot(kp.bvx, kp.bvz) * rl);   // il passaggio anticipa il compagno che corre
+        ok(held && waits && kp.owner < 0 && kp.ctrl != 0 && cosDir > 0.85f && cos > 0.7f, "il portiere aspetta il tasto e passa al compagno nella direzione della levetta (" + held + waits + kp.owner + " " + kp.ctrl + ", " + cosDir + ", " + cos + ")");
+        // lancio lungo (tasto del tiro): il pallone cade attorno alla metà campo
+        Soccer kl = new Soccer(4);
+        held = false;
+        for (int i = 0; i < 120 * 120 && !held; i++) { kl.step(DT, 0, 0, false, false, false); held = kl.owner == 0 && kl.p[0].stT > 0.5f; }
+        for (int i = 0; i < 30; i++) kl.step(DT, 0.3f, 1f, false, false, false);
+        kl.step(DT, 0.3f, 1f, false, true, false);
+        kl.step(DT, 0.3f, 1f, false, false, false);
+        float landZ = 99f;
+        boolean flew = kl.owner < 0 && kl.by > 0.3f;
+        for (int i = 0; i < 400 && kl.owner < 0; i++) {
+            float yb = kl.by;
+            kl.step(DT, 0, 0, false, false, false);
+            if (yb > Soccer.BR + 0.02f && kl.by <= Soccer.BR + 0.02f && landZ == 99f) landZ = kl.bz;
+        }
+        ok(held && flew && Math.abs(landZ) < 0.18f * kl.HZ, "lancio lungo del portiere: il pallone cade a metà campo (z " + landZ + " su " + kl.HZ + ")");
 
         Soccer ps = started(2);
         float gz0 = ps.p[0].z;
@@ -339,22 +357,34 @@ public class CheckMatch {
         boolean lunged = s.p[2].stab > 0;
         for (int i = 0; i < 40 && s.owner != 2; i++) s.step(DT, 0, 0, false, false, false);
         ok(lunged && s.owner == 2 && s.p[2].state == Soccer.RUN, "tackle pulito a quasi due metri: l'affondo arriva sul pallone e il robot riparte col pallone");
+        // il passaggio è teso: almeno 12 m/s appena parte
+        Soccer pp = started(0);
+        pp.owner = pp.ctrl = 2;
+        pp.p[2].state = Soccer.RUN;
+        for (int j = 0; j < pp.N; j++) { pp.p[pp.N + j].x = 9f; pp.p[pp.N + j].z = 12f; }
+        pp.step(DT, 0, 0, false, false, false);
+        pp.step(DT, 0, 0, true, false, false);
+        pp.step(DT, 0, 0, false, false, false);
+        float pv = pp.owner < 0 ? (float) Math.hypot(pp.bvx, pp.bvz) : 0f;
+        ok(pv >= 12f, "il passaggio è energico (" + pv + " m/s)");
 
-        // alle spalle il contrasto riesce di rado: la scimmia scappa all'indietro (il robot le arriva da dietro) o viene incontro
-        int[] won = new int[4], tried = new int[4];
+        // alle spalle il tackle pulito non arriva al pallone (rallenta soltanto chi lo porta), la scivolata sì (quasi sempre)
+        int[] won = new int[4], tried = new int[4], slow = new int[4];
         for (int k = 0; k < 60; k++) for (int m = 0; m < 4; m++) {
             boolean back = m % 2 == 1, slide = m >= 2;
             s = duel(slide ? 1.9f : 1.2f, 100 + k, Foes.BABOONS);
             Soccer.P mk = s.p[s.N + 4];
             if (back) { mk.yaw = 0; mk.agility = 0f; s.bz = mk.z + mk.lead; }      // girato dall'altra parte (e lì resta)
             s.step(DT, 0, 1, !slide, slide, false);
-            for (int i = 0; i < 50 && s.owner >= s.N; i++) s.step(DT, 0, 0, false, false, false);
+            boolean sl = false;
+            for (int i = 0; i < 50 && s.owner >= s.N; i++) { s.step(DT, 0, 0, false, false, false); if (mk.slowT > 0) sl = true; }
             tried[m]++;
             if (s.owner < s.N) won[m]++;
+            else if (sl) slow[m]++;
         }
-        ok(won[0] == tried[0] && won[2] > tried[2] * 0.85f && won[1] < tried[1] * 0.55f && won[1] > 0 && won[3] < tried[3] * 0.65f && won[3] < won[2],
-                "contrasti alle spalle meno efficaci: tackle pulito di fronte " + won[0] + "/" + tried[0] + ", da dietro " + won[1] + "/" + tried[1]
-                        + "; scivolata di fronte " + won[2] + "/" + tried[2] + ", da dietro " + won[3] + "/" + tried[3]);
+        ok(won[0] == tried[0] && won[2] > tried[2] * 0.85f && won[1] == 0 && slow[1] > tried[1] * 0.8f && won[3] > tried[3] * 0.6f,
+                "tackle alle spalle: pulito di fronte " + won[0] + "/" + tried[0] + ", da dietro nessun pallone (" + won[1] + "/" + tried[1]
+                        + ") ma rallenta chi lo porta (" + slow[1] + "); scivolata di fronte " + won[2] + "/" + tried[2] + ", da dietro " + won[3] + "/" + tried[3]);
 
         // con il gioco a 120 passi al secondo, un tocco brevissimo del tasto arriva sempre alla partita
         Match mt = new Match(new MemorySave());
@@ -379,7 +409,11 @@ public class CheckMatch {
         int st = -1;
         for (int i = 0; i < 40 && s.owner >= s.N; i++) s.step(DT, 0, 1, false, false, false);
         st = s.p[2].state;
-        ok(slid && s.owner < s.N && st == Soccer.RUN, "scivolata riuscita: il pallone salta via e il robot si rialza subito (stato " + st + ")");
+        boolean taken = s.owner < s.N;
+        float upT = 0;
+        for (int i = 0; i < 240 && s.p[2].state != Soccer.RUN; i++) { s.step(DT, 0, 1, false, false, false); upT += DT; }
+        ok(slid && taken && st == Soccer.DOWN && upT > 0.35f && upT < 1.2f && s.p[2].state == Soccer.RUN,
+                "scivolata riuscita: il pallone salta via, il robot resta a terra un attimo e si rialza (" + upT + " s)");
 
         s = duel(6f);
         s.p[s.N + 4].x = 6f;                                   // la scimmia è lontana e di lato: la scivolata va a vuoto
@@ -519,7 +553,8 @@ public class CheckMatch {
      * Disposizione in campo: quando i robot attaccano almeno un robot resta dietro al pallone, nella propria metà; quando il
      * pallone passa alle scimmie, il centrale è già fra il pallone e la porta. Nel 3 contro 3 c'è un solo compagno, e appena
      * recuperato il pallone può essere ancora in pressing o dove lo ha lasciato il giocatore: lì si guarda la disposizione
-     * da un secondo dopo il recupero in poi.
+     * da un secondo dopo il recupero in poi. E il passaggio è teso, più veloce di chi corre: dopo ogni passaggio si lascia
+     * qualche decimo di secondo ai compagni per sistemarsi.
      */
     static void shape() {
         for (int lv = 0; lv < Soccer.LEVELS; lv++) {
@@ -527,14 +562,15 @@ public class CheckMatch {
             for (int k = 0; k < 15; k++) {                                 // 15 partite: con 3 la statistica ballava di qualche punto
                 Soccer s = new Soccer(k * 17 + 8, lv);
                 s.autopilot = true;
-                int prevOwner = -1, team = -1;
-                float since = 0f;                                          // secondi da quando la squadra col pallone è questa
+                int prevOwner = -1, team = -1, holder = -1;
+                float since = 0f, held = 0f;                               // secondi da quando la squadra (e chi) ha il pallone
                 for (int i = 0; i < 120 * 150 && s.phase != Soccer.END; i++) {
                     s.step(DT, 0, 0, false, false, false);
                     int t = s.owner < 0 ? -1 : s.owner < s.N ? 0 : 1;
                     if (t >= 0 && t != team) { team = t; since = 0f; } else since += DT;
+                    if (s.owner != holder) { holder = s.owner; held = 0f; } else held += DT;
                     if (s.phase != Soccer.PLAY) { prevOwner = -1; continue; }
-                    boolean settled = s.N > 3 || since >= 1f;
+                    boolean settled = (s.N > 3 || since >= 1f) && held >= 0.7f;    // il passaggio teso va più veloce di chi corre: si guarda dopo
                     if (s.owner >= 1 && s.owner < s.N && s.bz > 2f && settled) {          // attacco nella metà delle scimmie
                         frames++;
                         for (int j = 1; j < s.N; j++) if (j != s.owner && j != s.ctrl && s.p[j].z < s.bz - 2.5f * s.SZ && s.p[j].z < 1f) { covered++; break; }

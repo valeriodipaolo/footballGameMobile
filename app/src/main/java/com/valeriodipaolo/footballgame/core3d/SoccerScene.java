@@ -413,6 +413,21 @@ public final class SoccerScene {
                 }
                 default: break;
             }
+        } else if (q.state == Soccer.TACKLE) {
+            // scivolata: si lascia cadere sul fianco sinistro, la gamba destra tesa avanti a raso sul pallone, la sinistra piegata
+            // sotto; il braccio sinistro dietro, la mano a terra fa da appoggio, il destro avanti per l'equilibrio
+            float u = smooth01(q.stT / 0.14f), skid = clamp01((q.stT - 0.14f) / 0.3f);
+            setPose(pose, lerp(-0.3f, 0.3f, u), lerp(-0.6f, -0.42f - 0.06f * skid, u), lerp(0.6f, 1.75f, u), lerp(0.4f, 0.04f, u),
+                    lerp(-0.2f, 1.05f, u), lerp(-0.2f, -1.3f, u), lerp(-0.3f, -0.12f, u), lerp(-0.3f, -0.7f, u), lerp(0.2f, 0.55f, u), lerp(0.2f, 0.3f, u), 0.12f);
+            posed = true;
+            h.poseRate = 40f;
+        } else if (q.state == Soccer.DOWN && !q.keeper) {
+            // si rialza: le mani spingono da terra, le ginocchia vengono sotto, poi su
+            float u = smooth01(q.stT / Math.max(0.2f, q.downT));
+            setPose(pose, lerp(0.25f, -0.35f, u), lerp(-0.4f, -0.6f, u), lerp(1.6f, 1.1f, u), lerp(0.2f, 1.2f, u),
+                    lerp(0.9f, -0.2f, u), lerp(-0.9f, -0.3f, u), lerp(-0.2f, -0.4f, u), lerp(-0.6f, -0.5f, u), lerp(0.5f, 0.25f, u), lerp(0.3f, 0.25f, u), 0.12f);
+            posed = true;
+            h.poseRate = 12f;
         } else if (q.state == Soccer.KICK && q.stab <= 0f) {
             // calcio al pallone: la gamba destra parte dal caricamento, colpisce e accompagna; le braccia bilanciano
             float u = clamp01(0.35f + q.stT / 0.26f * 0.65f);
@@ -443,18 +458,25 @@ public final class SoccerScene {
             Mat4.rotateZ(m, vRoll[pi]);
             Mat4.translate(m, 0, -0.5f, 0);
         }
-        if (q.state == Soccer.TACKLE) {                      // scivolata: steso all'indietro, piedi avanti
-            float u = Math.min(1f, q.stT / 0.12f);
-            Mat4.translate(m, 0, 0.18f * u, 0);
-            Mat4.rotateX(m, -1.25f * u);
+        if (q.state == Soccer.TACKLE) {                      // scivolata: il bacino scende a terra e il busto si stende indietro
+            float u = smooth01(q.stT / 0.14f);
+            Mat4.translate(m, 0, -0.3f * u, 0);
+            Mat4.translate(m, 0, 0.5f, 0);
+            Mat4.rotateZ(m, 0.18f * u);                       // sul fianco sinistro, dove appoggia la mano
+            Mat4.rotateX(m, -0.8f * u);
+            Mat4.translate(m, 0, -0.5f, 0);
             ground = true;
         } else if (q.state == Soccer.KICK && q.stab > 0) {   // affondo del tackle pulito: si sbilancia in avanti verso il pallone
             float u = (float) Math.sin(Math.min(1f, q.stT / 0.26f) * Math.PI);
             Mat4.rotateX(m, 0.4f * u);
-        } else if (q.state == Soccer.DOWN && !q.keeper) {    // si rialza
-            float u = 1f - Math.min(1f, q.stT / Math.max(0.2f, q.downT));
-            Mat4.translate(m, 0, 0.18f * u, 0);
-            Mat4.rotateX(m, -1.25f * u);
+        } else if (q.state == Soccer.DOWN && !q.keeper) {    // si rialza: dal bacino a terra si tira su in avanti
+            float u = 1f - smooth01(q.stT / Math.max(0.2f, q.downT));
+            Mat4.translate(m, 0, -0.3f * u, 0);
+            Mat4.translate(m, 0, 0.5f, 0);
+            Mat4.rotateZ(m, 0.18f * u);
+            Mat4.rotateX(m, -0.8f * u * u + 0.25f * u * (1f - u));
+            Mat4.translate(m, 0, -0.5f, 0);
+            ground = true;
         } else if (q.state == Soccer.KICK && q.stab <= 0f && !q.keeper) {   // nel calcio il busto si inclina un poco indietro
             Mat4.rotateX(m, -0.12f * (float) Math.sin(clamp01(q.stT / 0.26f) * Math.PI));
         }
@@ -502,9 +524,14 @@ public final class SoccerScene {
             case Soccer.LEAP:
                 pose(-0.9f, 1.4f, 0.1f, -1.0f, 1.7f, 0.1f); pitch = -0.25f; tailBase = 0.4f; tailCurl = -0.05f;
                 break;
-            case Soccer.TACKLE:                                            // balzo: tutto disteso in avanti, basso
-                pose(-1.45f, 0.1f, 0.15f, 1.1f, 0.2f, 0.08f); bob = -0.2f; pitch = 0.08f; tailBase = 0f; tailCurl = 0f;
+            case Soccer.TACKLE: {                                          // scivolata: balzo radente, poi si stende e striscia sul pallone
+                float u = smooth01(q.stT / 0.16f), skid = clamp01((q.stT - 0.16f) / 0.3f);
+                pose(lerp(-0.6f, -1.5f, u), lerp(0.5f, 0.05f, u), 0.15f, lerp(0.5f, 1.2f, u), lerp(0.6f, 0.15f, u), 0.08f);
+                float low = Math.min(k.SH_Y, k.HIP_Y) - 0.14f;           // il petto e la pancia a raso dell'erba
+                bob = lerp(-0.05f, -low, u) - 0.01f * skid; pitch = lerp(-0.12f, 0.06f, u); roll = 0.12f * skid;
+                headP = -0.25f * u; tailBase = lerp(0.3f, -0.1f, u); tailCurl = 0f; tailWave = 0.2f;
                 break;
+            }
             case Soccer.DOWN: {
                 float u = 1f - Math.min(1f, q.stT / Math.max(0.2f, q.downT));
                 roll = 1.35f * u; pose(-0.3f, 0.2f, 0.3f, 0.2f, 0.5f, 0.3f); bob = -0.12f * u;

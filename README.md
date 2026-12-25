@@ -44,9 +44,14 @@ Nasce dal livello 48 (calcetto) di [platformGameMobile](https://github.com/valer
 - Anche i babbuini hanno il tempo di ripresa tra un dribbling e l'altro, e usano sia il tackle pulito sia la scivolata.
 - Tiro spalle alla porta: chi tira (robot o animale) prima si gira col pallone verso la porta e poi calcia, e il tiro è più
   impreciso e un po' più debole quanto più ha dovuto girarsi.
-- Contrasti alle spalle: riescono molto meno spesso di quelli di fronte (circa uno su quattro); se il contrasto è respinto chi
-  porta palla la tiene e chi contrastava rimbalza (da dietro inciampa e cade). Contro le squadre che resistono ai contrasti
-  (rinoceronti, gorilla, draghi) anche di fronte non sempre si ruba palla.
+- Tackle pulito: toglie il pallone solo se è alla portata del piede e il corpo di chi lo porta non ci sta in mezzo; da
+  dietro (o col pallone troppo lontano) arriva addosso e basta: chi porta palla rallenta per un attimo ma la tiene.
+  Contro le squadre che resistono ai contrasti (rinoceronti, gorilla, draghi) anche di fronte non sempre si ruba palla.
+- Scivolata: ferma chi porta palla anche da dietro (quasi sempre), ma dopo chi l'ha fatta resta a terra un attimo (0,6 s;
+  quasi un secondo se va a vuoto). Animazione: il robot si lascia cadere sul fianco con la gamba tesa a raso sul pallone e
+  la mano a terra; gli animali si allungano a pancia bassa sull'erba con le zampe davanti tese.
+- Passaggi tesi (12,5-21 m/s) che il compagno stoppa anche se arrivano forte; il lancio lungo del portiere (tasto del tiro)
+  cade a metà campo, sul compagno più vicino se c'è. Aree di rigore rettangolari con l'area piccola.
 - I corpi lunghi (tigri, ghepardi, draghi, rinoceronti) sono capsule orientate: si spingono di lato e di testa, il pallone
   si controlla solo con le zampe davanti e col muso, e nessuno esce dalle sponde con la groppa.
 - In campo: in attacco il centrale (e un laterale, o i terzini nel campo a otto) restano dietro al pallone; a palla persa chi è rimasto avanti rientra di

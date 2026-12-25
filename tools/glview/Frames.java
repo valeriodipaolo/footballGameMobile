@@ -76,6 +76,20 @@ public class Frames {
                 m.soccer.autopilot = true;
                 play(m, scene, g, 5f);
                 dump(m, scene, g, out, name, null, true);
+            } else if (name.startsWith("slide")) {                  // scivolata: slide<squadra><fase 0..3>, il robot e l'avversario a terra
+                int f = name.charAt(5) - '0', ph = name.charAt(6) - '0';
+                m.start(0, f);
+                play(m, scene, g, 0.3f);
+                Soccer s = m.soccer;
+                for (Soccer.P q : s.p) { q.x = (q.idx - 4) * 1.6f; q.z = -18f; q.vx = q.vz = 0; q.state = Soccer.RUN; q.stT = 1f; }
+                Soccer.P r = s.p[s.ST_I], k = s.p[s.N + s.ST_I];
+                float t = new float[] {0.06f, 0.16f, 0.32f, 0.45f}[ph];
+                r.x = -1.6f; r.z = 0; r.yaw = (float) Math.PI / 2; r.state = Soccer.TACKLE; r.stT = t; r.vx = 6f;
+                k.x = 1.8f; k.z = 0.6f; k.yaw = -(float) Math.PI / 2; k.state = Soccer.TACKLE; k.stT = t; k.vx = -6f;
+                s.owner = -1; s.bx = -0.6f; s.bz = 0.2f; s.by = Soccer.BR; s.bvx = s.bvy = s.bvz = 0;
+                scene.fixedCam = new float[] {0.2f, 1.1f, -4.6f, 0.2f, 0.45f, 0f};
+                for (int i = 0; i < 40; i++) { s.time += 1f / 60f; scene.render(s, g, W / (float) H); }   // il tempo scorre: le pose si assestano
+                dump(m, scene, g, out, name, null, false);
             } else if (name.startsWith("side")) {                   // di fianco, accanto a un robot e al pallone: per confrontare le taglie
                 int f = name.charAt(4) - '0';
                 m.start(0, f);
