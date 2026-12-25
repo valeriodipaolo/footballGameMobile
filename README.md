@@ -36,9 +36,13 @@ Nasce dal livello 48 (calcetto) di [platformGameMobile](https://github.com/valer
   4. **Campo a otto**, 8 contro 8: campo 32 x 52 m, porte da 6 m; portiere, tre dietro (due terzini e il centrale), tre a
      centrocampo (due ali e il mediano) e una punta. I terzini dei robot restano dietro, quelli avversari salgono a sostegno.
   Formazioni, camera e portieri si adattano a ogni campo.
-- Comandi: joystick a sinistra; a destra tre tasti, che cambiano con la fase.
+- Comandi: joystick a sinistra; a destra tre tasti, che cambiano con la fase: sono quelli della difesa solo quando il
+  pallone ce l'hanno gli avversari (col pallone libero restano quelli dell'attacco, e un tocco di PASSAGGIO o TIRO a un
+  passo dal pallone lo prende al volo).
   - **In possesso palla**: PASSAGGIO (semiautomatico: al compagno verso cui spingi la levetta), TIRO (semiautomatico: tenendo
-    premuto si carica, la levetta sceglie il palo), DRIBBLING (giravolta che scarta i contrasti, poi 1,6 s di ripresa: la barra
+    premuto si carica, la levetta sceglie il palo; a metà barra, dopo mezzo secondo, la potenza piena di prima, 19-25 m/s;
+    la barra si riempie alla stessa velocità fino in fondo, in un secondo, per un tiro fino a 33 m/s, un po' meno preciso;
+    nel basket la barra resta quella corta del tempismo), DRIBBLING (giravolta che scarta i contrasti, poi 1,6 s di ripresa: la barra
     sul tasto mostra quando è di nuovo pronto). Col pallone in mano al portiere: PASSA e LANCIO lungo.
   - **In difesa**: TACKLE pulito (solo a un passo dal pallone; se riesce si riparte subito col pallone), SCIVOLATA (arriva più
     lontano; se va a vuoto si resta a terra un attimo, se riesce ci si rialza subito), CAMBIO del robot guidato.
@@ -56,11 +60,24 @@ Nasce dal livello 48 (calcetto) di [platformGameMobile](https://github.com/valer
   quasi un secondo se va a vuoto). Animazione: il robot si lascia cadere sul fianco con la gamba tesa a raso sul pallone e
   la mano a terra; gli animali si allungano a pancia bassa sull'erba con le zampe davanti tese.
 - Passaggi tesi (12,5-21 m/s) che il compagno stoppa anche se arrivano forte; il lancio lungo del portiere (tasto del tiro)
-  cade a metà campo, sul compagno più vicino se c'è. Aree di rigore rettangolari con l'area piccola.
+  è un campanile che cade poco prima della metà campo, perde la corsa al primo rimbalzo e arriva lento a metà campo (sul
+  compagno più vicino, se c'è): non finisce mai nell'area avversaria. Il rinvio a un compagno non scavalca la metà campo.
+- Tiri tesi: da lontano il colpo è più forte e la parabola non sale più di 0,9 m sopra il punto mirato (sempre sotto la
+  traversa): se serve, il pallone tocca terra prima della porta e ci arriva basso.
+- Aree di rigore rettangolari con l'area piccola e il dischetto, profonde 3,6 m nel calcetto (in proporzione negli altri
+  campi): è lo spazio del portiere, che ci prende il pallone con le mani ed esce a prendere i palloni liberi se ci arriva
+  prima degli avversari.
+- Col pallone in mano al portiere il tempo si ferma. La sua squadra si apre per ripartire (i laterali larghi al limite
+  dell'area, il centrale davanti, gli altri a centrocampo e la punta oltre la metà campo, ognuno a una distanza diversa);
+  gli avversari si schierano al loro posto nella loro metà, con la punta a disturbare di lato.
 - I corpi lunghi (tigri, ghepardi, draghi, rinoceronti) sono capsule orientate: si spingono di lato e di testa, il pallone
   si controlla solo con le zampe davanti e col muso, e nessuno esce dalle sponde con la groppa.
-- In campo: in attacco il centrale (e un laterale, o i terzini nel campo a otto) restano dietro al pallone; a palla persa chi è rimasto avanti rientra di
-  corsa e il centrale si mette fra il pallone e la porta, così i contropiede non trovano la difesa vuota.
+- In campo: in attacco il centrale (e fra i robot i laterali, o i terzini nel campo a otto) restano dietro al pallone a
+  coprire il contropiede; gli altri si smarcano davanti a chi porta palla (le ali larghe, la punta in fondo, il mediano
+  appena davanti), mai sulla sua stessa linea, e scattano più veloci di chi conduce. In difesa la punta non rincorre il
+  pallone nella propria metà campo: resta avanti, pronta al contropiede (nel 3 contro 3 torna fino a poco dentro la
+  propria metà). L'ultimo uomo, se nessun compagno chiude chi porta palla, gli va incontro; altrimenti tiene la linea a
+  pochi metri da lui, tra lui e la porta. A basket si marca a uomo.
 - Durata 2:30; in parità si va al golden gol (col passare del tempo i portieri si stancano). A fine partita: RIVINCITA (o, se hai
   vinto, SFIDA la squadra successiva) e MENU; il tasto indietro torna al menu.
 - Traguardi salvati per ogni campo e ogni squadra: **gemma** (segnare tre gol) e **gettone d'oro** (gol con un tiro partito dalla propria metà campo).
@@ -152,7 +169,8 @@ di difficoltà, sbloccate a parte per ogni sport), stessi comandi, stesse regole
 - `tools/glview/glview.sh` — anteprima fedele: registra le scene (menu, `menu4` a metà scala, partite nei quattro campi, le
   otto squadre `foe1`..`foe7`, primi piani: `close0`..`close7`, `near0`..`near7` più vicini, `fur0`..`fur7` a un metro dal
   pelo, `bot0` il robot di fronte, `side0`..`side7` ogni specie di fianco accanto a un robot, per le taglie; `sp<campo><squadra><fase>` una partita di
-  hockey (campo 4) o basket (campo 5) contro una squadra, fase 0..2 nel tempo e 3 da vicino; `slide<squadra><fase>` la scivolata) e le ridisegna in WebGL con gli stessi shader e la stessa sequenza di passate del telefono (Chromium senza schermo,
+  hockey (campo 4) o basket (campo 5) contro una squadra, fase 0..2 nel tempo e 3 da vicino; `slide<squadra><fase>` la scivolata; `keep<campo>` dall'alto col pallone in mano al portiere dei robot, le
+  squadre schierate; `bar` la barra del tiro a tre quarti) e le ridisegna in WebGL con gli stessi shader e la stessa sequenza di passate del telefono (Chromium senza schermo,
   con Playwright); immagini in `build/glview`.
 - `tools/preview/scenes.sh` — schermate veloci in `build/preview`, disegnate da un renderer software (approssimato).
 

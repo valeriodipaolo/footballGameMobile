@@ -292,7 +292,7 @@ final class SoccerModels {
         return m;
     }
 
-    /** Linee bianche del campo: perimetro, metà campo, cerchio, aree di rigore rettangolari (con l'area piccola) e dischetti. */
+    /** Linee bianche del campo: perimetro, metà campo, cerchio, aree di rigore rettangolari (con l'area piccola) e dischetto. */
     static Mesh lines(Soccer f) {
         MeshBuilder b = new MeshBuilder();
         b.color(246, 246, 240);
@@ -313,8 +313,7 @@ final class SoccerModels {
             flat(b, -sa, gz, -sa, gz - s * sd, w, y);
             flat(b, sa, gz, sa, gz - s * sd, w, y);
             flat(b, -sa - w / 2, gz - s * sd, sa + w / 2, gz - s * sd, w, y);
-            disc(b, 0, gz - s * 6f * f.SZ, 0.12f, y);
-            disc(b, 0, gz - s * 10f * f.SZ, 0.12f, y);
+            disc(b, 0, gz - s * r * 0.72f, 0.12f, y);                                 // il dischetto, dentro l'area
         }
         Mesh m = b.build(Img.R3_GRASS, false, true);
         m.castShadow = false;

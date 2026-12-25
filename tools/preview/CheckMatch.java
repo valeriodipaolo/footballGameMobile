@@ -28,6 +28,7 @@ public class CheckMatch {
         shape();
         reach();
         herd();
+        rules2();
         System.out.println(fails == 0 ? "Tutto a posto." : fails + " controlli falliti.");
         System.exit(fails == 0 ? 0 : 1);
     }
@@ -284,10 +285,13 @@ public class CheckMatch {
     static void buttons() {
         Soccer s = started(3);
         boolean att = s.attacking();
-        for (int i = 0; i < 60; i++) s.step(DT, 0, 1, false, true, false);           // tiro tenuto mezzo secondo
+        for (int i = 0; i < 60; i++) s.step(DT, 0, 1, false, true, false);           // tiro tenuto mezzo secondo: metà barra
+        float half = s.charge;
+        for (int i = 0; i < 60; i++) s.step(DT, 0, 1, false, true, false);           // un secondo: barra piena
         float charge = s.charge;
         s.step(DT, 0, 1, false, false, false);
-        ok(att && charge > 0.8f && s.owner < 0 && s.bvz > 10f && s.shots[0] == 1, "tenendo premuto il tasto TIRO si carica il tiro verso la porta (carica " + charge + ")");
+        ok(att && Math.abs(half - 0.5f) < 0.03f && charge > 0.98f && s.owner < 0 && s.bvz > 26f && s.shots[0] == 1,
+                "tenendo premuto il tasto TIRO si carica il tiro verso la porta: mezzo secondo metà barra, un secondo barra piena e tiro più forte (carica " + half + ", " + charge + ", " + s.bvz + " m/s)");
 
         boolean onTarget = true;
         float[] side = new float[2];
@@ -389,7 +393,7 @@ public class CheckMatch {
         for (int i = 2; i < kp.N; i++) if (kp.p[i].x > kp.p[tgt].x) tgt = i;
         float dx = kp.p[tgt].x - kp.p[0].x, dz = kp.p[tgt].z - kp.p[0].z, dl = (float) Math.hypot(dx, dz);
         for (int i = 0; i < 120; i++) kp.step(DT, dx / dl, dz / dl, false, false, false);
-        boolean waits = kp.owner == 0 && kp.clock < clk - 0.5f;
+        boolean waits = kp.owner == 0 && kp.clock == clk;                    // (il tempo è fermo)
         dx = kp.p[tgt].x - kp.p[0].x; dz = kp.p[tgt].z - kp.p[0].z; dl = (float) Math.hypot(dx, dz);
         kp.step(DT, dx / dl, dz / dl, true, false, false);
         kp.step(DT, dx / dl, dz / dl, true, false, false);
@@ -406,14 +410,32 @@ public class CheckMatch {
         for (int i = 0; i < 30; i++) kl.step(DT, 0.3f, 1f, false, false, false);
         kl.step(DT, 0.3f, 1f, false, true, false);
         kl.step(DT, 0.3f, 1f, false, false, false);
-        float landZ = 99f;
+        float landZ = 99f, arriveZ = 99f, maxZ = -99f;
         boolean flew = kl.owner < 0 && kl.by > 0.3f;
-        for (int i = 0; i < 400 && kl.owner < 0; i++) {
+        for (int i = 0; i < 900 && arriveZ == 99f; i++) {
             float yb = kl.by;
             kl.step(DT, 0, 0, false, false, false);
+            maxZ = Math.max(maxZ, kl.bz);
             if (yb > Soccer.BR + 0.02f && kl.by <= Soccer.BR + 0.02f && landZ == 99f) landZ = kl.bz;
+            if (kl.owner >= 0 || (kl.by < Soccer.BR + 0.02f && Math.hypot(kl.bvx, kl.bvz) < 3f)) arriveZ = kl.bz;
         }
-        ok(held && flew && Math.abs(landZ) < 0.18f * kl.HZ, "lancio lungo del portiere: il pallone cade a metà campo (z " + landZ + " su " + kl.HZ + ")");
+        ok(held && flew && landZ < 0.1f * kl.HZ && Math.abs(arriveZ) < 0.25f * kl.HZ && maxZ < 0.3f * kl.HZ,
+                "lancio lungo del portiere: il pallone arriva a metà campo e non va oltre (cade a z " + landZ + ", arriva a " + arriveZ + ", al massimo " + maxZ + " su " + kl.HZ + ")");
+        // nessun lancio lungo arriva nella metà avversaria: su tutti i campi, lasciato rotolare senza nessuno che lo prenda
+        boolean short_ = true;
+        for (int lv = 0; lv < 4; lv++) {
+            Soccer kk = new Soccer(4, lv, Foes.BABOONS);
+            for (int i = 0; i < 120 * 120 && !(kk.owner == 0 && kk.p[0].stT > 0.5f); i++) kk.step(DT, 0, 0, false, false, false);
+            if (kk.owner != 0) { short_ = false; continue; }
+            for (int i = 0; i < 30; i++) kk.step(DT, 0.3f, 1f, false, false, false);
+            kk.step(DT, 0.3f, 1f, false, true, false);
+            kk.step(DT, 0.3f, 1f, false, false, false);
+            for (Soccer.P pq : kk.p) pq.noTouch = 99f;
+            float mz = -99f;
+            for (int i = 0; i < 900; i++) { kk.step(DT, 0, 0, false, false, false); mz = Math.max(mz, kk.bz); for (Soccer.P pq : kk.p) pq.noTouch = 99f; }
+            if (mz > 0.4f * kk.HZ) { short_ = false; System.out.println("  campo " + lv + ": il lancio arriva a z " + mz + " su " + kk.HZ); }
+        }
+        ok(short_, "il lancio lungo del portiere, anche se nessuno lo prende, si ferma prima della trequarti avversaria");
 
         Soccer ps = started(2);
         float gz0 = ps.p[0].z;
@@ -750,5 +772,52 @@ public class CheckMatch {
         float[] bab = spread(Foes.BABOONS), rh = spread(Foes.RHINOS), cy = spread(Foes.CYBORGS), hy = spread(Foes.HYENAS);
         ok(cy[1] > rh[1] + 0.7f && hy[1] > bab[1] + 0.5f, "le squadre ordinate restano larghe (cyborg " + cy[1] + " m, iene " + hy[1] + " m), babbuini e rinoceronti a mandria (" + bab[1] + ", " + rh[1] + " m)");
         ok(cy[0] > 3.6f && bab[0] > 3.6f, "i robot non vanno a mandria (" + cy[0] + " m e " + bab[0] + " m dal centro della squadra)");
+    }
+
+    /** Tempo fermo col pallone in mano al portiere, comandi d'attacco col pallone libero, tiri da lontano tesi, portiere che esce. */
+    static void rules2() {
+        Soccer s = new Soccer(4);
+        boolean held = false;
+        for (int i = 0; i < 120 * 120 && !held; i++) { s.step(DT, 0, 0, false, false, false); held = s.owner == 0 && s.p[0].state == Soccer.HOLD; }
+        float c0 = s.clock;
+        for (int i = 0; i < 120; i++) s.step(DT, 0, 0, false, false, false);
+        ok(held && s.owner == 0 && s.clock == c0, "col pallone in mano al portiere il tempo è fermo (" + c0 + " -> " + s.clock + ")");
+
+        s = started(0);
+        s.owner = -1; s.bx = 6f; s.bz = 4f; s.by = Soccer.BR; s.bvx = s.bvz = 0;
+        boolean loose = s.attacking();
+        s.owner = s.N + 4;
+        ok(loose && !s.attacking(), "col pallone libero i tasti sono quelli d'attacco, difensivi solo col pallone agli avversari");
+
+        // tiro da lontano: teso, la parabola non sale sopra la traversa
+        float top = 0f;
+        int n = 0, low = 0;
+        for (int g = 0; g < 20; g++) {
+            Soccer t = started(g);
+            Soccer.P c = t.p[t.ctrl];
+            c.x = 0; c.z = -6f; c.yaw = 0; c.vx = c.vz = 0;
+            t.owner = t.ctrl;
+            for (int i = 0; i < 40; i++) t.step(DT, 0, 1, false, true, false);
+            t.step(DT, 0, 1, false, false, false);
+            if (t.owner >= 0) continue;
+            n++;
+            float mt = 0f;
+            for (int i = 0; i < 200 && Math.abs(t.bz) < t.HZ - 0.5f; i++) { t.step(DT, 0, 0, false, false, false); mt = Math.max(mt, t.by); }
+            top = Math.max(top, mt);
+            if (mt < t.GH) low++;
+        }
+        ok(n > 15 && low == n, "i tiri da lontano partono tesi, sotto la traversa (" + low + "/" + n + ", al massimo " + top + " m)");
+
+        // pallone libero nella sua area, avversari lontani: il portiere esce a prenderlo
+        int came = 0;
+        for (int g = 0; g < 10; g++) {
+            Soccer k = started(g);
+            k.owner = -1; k.bx = 1.5f; k.bz = -k.HZ + k.AREA * 0.8f; k.by = Soccer.BR; k.bvx = k.bvz = 0;
+            for (Soccer.P q : k.p) if (q.team == 1) { q.x = 0; q.z = 6f; }
+            for (int i = 0; i < 1; i++) { k.p[k.ctrl].x = 8f; k.p[k.ctrl].z = 10f; }
+            for (int i = 0; i < 240 && k.owner < 0; i++) k.step(DT, 0, 0, false, false, false);
+            if (k.owner == 0) came++;
+        }
+        ok(came >= 8, "pallone libero nella sua area: il portiere esce e lo prende (" + came + "/10)");
     }
 }

@@ -76,6 +76,26 @@ public class Frames {
                     play(m, scene, g, s.time + 0.05f);
                 }
                 dump(m, scene, g, out, name, null, true);
+            } else if (name.startsWith("keep")) {                   // keep<campo>: il portiere dei robot ha il pallone, le squadre si schierano (dall'alto)
+                int lv = name.charAt(4) - '0';
+                m.start(lv);
+                m.soccer.autopilot = true;
+                Soccer s = m.soccer;
+                while (s.time < 200f && !(s.owner == 0 && s.p[0].stT > 0.3f)) { m.setInput(0, 0, false, false, false); m.update(1f / 120f); }
+                s.autopilot = false;
+                for (int i = 0; i < 240; i++) { m.setInput(0, 0, false, false, false); m.update(1f / 120f); }   // il giocatore aspetta: il tempo è fermo
+                scene.fixedCam = new float[] {0f, s.HZ * 1.05f + 4f, -s.HZ * 1.25f - 2f, 0f, 0f, -s.HZ * 0.15f};
+                play(m, scene, g, s.time + 0.05f);
+                dump(m, scene, g, out, name, null, true);
+            } else if (name.equals("bar")) {                        // la barra del tiro a tre quarti: oltre la tacca di metà, più forte di prima
+                m.start(0);
+                m.soccer.autopilot = true;
+                Soccer s = m.soccer;
+                while (s.time < 200f && !(s.owner == s.ctrl && s.owner > 0 && s.time > 3f)) { m.setInput(0, 0, false, false, false); m.update(1f / 120f); }
+                s.autopilot = false;
+                scene.render(s, g, W / (float) H);
+                s.charge = 0.75f;
+                dump(m, scene, g, out, name, null, true);
             } else if (name.startsWith("m")) {
                 int lv = name.charAt(1) - '0', k = name.charAt(3) - '0';
                 m.start(lv);

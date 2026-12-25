@@ -110,8 +110,10 @@ public final class Hud {
             float x = Controls.x(1, sw, sh), y = Controls.y(1, sw, sh);
             float bw = bs * 0.9f, bx = x + (bs - bw) / 2, by = y - 0.35f * s;
             p.rect(bx, by, bw, 0.2f * s, 0x90000000);
-            int col = sc.charge < 0.6f ? 0xFFFFE082 : sc.charge < 0.95f ? 0xFFFFA726 : 0xFFFF5252;
+            boolean twoStage = sc.sport != Soccer.BASKET;                  // calcio e hockey: a metà barra la potenza piena di prima, poi ancora più forte
+            int col = sc.charge < (twoStage ? 0.5f : 0.6f) ? 0xFFFFE082 : sc.charge < 0.95f ? 0xFFFFA726 : 0xFFFF5252;
             p.rect(bx, by, bw * sc.charge, 0.2f * s, col);
+            if (twoStage) p.rect(bx + bw * 0.5f - 0.02f * s, by - 0.04f * s, 0.04f * s, 0.28f * s, 0xC0FFFFFF);   // la tacca di metà barra
         }
     }
 
