@@ -266,7 +266,7 @@ public class CheckMatch {
                 for (int k = 0; k < 8; k++) {
                     Soccer s = new Soccer(k * 37 + 1, lv, f);
                     s.autopilot = true;
-                    for (int i = 0; i < 120 * 400 && s.phase != Soccer.END; i++) s.step(DT, 0, 0, false, false, false);
+                    for (int i = 0; i < 120 * 600 && s.phase != Soccer.END; i++) s.step(DT, 0, 0, false, false, false);   // (il golden gol può durare)
                     diff[f] += s.goalsR - s.goalsM;
                     games++;
                     if (s.phase == Soccer.END) ends++;
@@ -508,9 +508,9 @@ public class CheckMatch {
             if (s.owner < s.N) won[m]++;
             else if (sl) slow[m]++;
         }
-        ok(won[0] == tried[0] && won[2] > tried[2] * 0.85f && won[1] == 0 && slow[1] > tried[1] * 0.8f && won[3] > tried[3] * 0.6f,
+        ok(won[0] == tried[0] && won[2] > tried[2] * 0.85f && won[1] == 0 && slow[1] > tried[1] * 0.8f && won[3] > tried[3] * 0.35f && won[3] < tried[3] * 0.75f,
                 "tackle alle spalle: pulito di fronte " + won[0] + "/" + tried[0] + ", da dietro nessun pallone (" + won[1] + "/" + tried[1]
-                        + ") ma rallenta chi lo porta (" + slow[1] + "); scivolata di fronte " + won[2] + "/" + tried[2] + ", da dietro " + won[3] + "/" + tried[3]);
+                        + ") ma rallenta chi lo porta (" + slow[1] + "); scivolata di fronte " + won[2] + "/" + tried[2] + ", da dietro circa una volta su due " + won[3] + "/" + tried[3]);
 
         // con il gioco a 120 passi al secondo, un tocco brevissimo del tasto arriva sempre alla partita
         Match mt = new Match(new MemorySave());
@@ -571,7 +571,7 @@ public class CheckMatch {
             for (int i = 0; i < 40 && s.owner >= s.N; i++) s.step(DT, 0, 0, false, false, false);
             if (s.owner < s.N) got[f]++;
         }
-        ok(got[0] == 60 && got[1] < 40 && got[1] > 5, "resistenza ai contrasti: di fronte si ruba palla ai babbuini " + got[0] + "/60, ai rinoceronti " + got[1] + "/60");
+        ok(got[0] == 60 && got[1] < 50 && got[1] > 5, "resistenza ai contrasti: di fronte il robot guidato ruba palla ai babbuini " + got[0] + "/60, ai rinoceronti " + got[1] + "/60");
 
         // tiro spalle alla porta: il robot si gira col pallone, poi tira verso la porta, meno preciso che di fronte
         float[] sum = new float[2], sq = new float[2];
@@ -615,7 +615,7 @@ public class CheckMatch {
             s.autopilot = true;
             for (int i = 0; i < 120 * 400 && s.phase != Soccer.END && !s.golden; i++) {
                 s.step(DT, 0, 0, false, false, false);
-                if (s.phase != Soccer.PLAY) continue;
+                if (s.phase != Soccer.PLAY || (s.owner >= 0 && s.p[s.owner].state == Soccer.HOLD)) continue;   // (col tempo fermo non si conta)
                 float sp = 0;
                 for (int j = 1; j < s.N; j++) sp += s.p[s.N + j].speed();
                 if (s.clock > Soccer.MATCH - 40f) early[f] += sp * DT; else if (s.clock < 40f) late[f] += sp * DT;
@@ -819,5 +819,23 @@ public class CheckMatch {
             if (k.owner == 0) came++;
         }
         ok(came >= 8, "pallone libero nella sua area: il portiere esce e lo prende (" + came + "/10)");
+
+        // scivolata riuscita: il pallone resta vicino a chi l'ha fatta, e quasi sempre finisce ai robot
+        int won = 0, kept = 0;
+        for (int g = 0; g < 40; g++) {
+            Soccer d = duel(1.9f, 500 + g, g % 2 == 0 ? Foes.BABOONS : Foes.TIGERS);
+            int st = d.steals[0];
+            d.step(DT, 0, 0, false, true, false);
+            for (int i = 0; i < 60 && d.steals[0] == st; i++) d.step(DT, 0, 0, false, false, false);
+            if (d.steals[0] == st) continue;
+            won++;
+            for (int i = 0; i < 240 && d.owner < 0; i++) {                 // il giocatore, rialzato, va sul pallone
+                Soccer.P c = d.p[d.ctrl];
+                float dx = d.bx - c.x, dz = d.bz - c.z, l = Math.max(0.1f, (float) Math.hypot(dx, dz));
+                d.step(DT, dx / l, dz / l, false, false, false);
+            }
+            if (d.owner >= 0 && d.owner < d.N) kept++;
+        }
+        ok(won > 20 && kept > won * 0.6f, "scivolata riuscita: poi il pallone è dei robot " + kept + "/" + won);
     }
 }

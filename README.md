@@ -51,13 +51,18 @@ Nasce dal livello 48 (calcetto) di [platformGameMobile](https://github.com/valer
   impreciso e un po' più debole quanto più ha dovuto girarsi.
 - Tackle pulito: toglie il pallone solo se è alla portata del piede e il corpo di chi lo porta non ci sta in mezzo; da
   dietro (o col pallone troppo lontano) arriva addosso e basta: chi porta palla rallenta per un attimo ma la tiene.
-  Contro le squadre che resistono ai contrasti (rinoceronti, gorilla, draghi) anche di fronte non sempre si ruba palla.
+  Contro le squadre che resistono ai contrasti (rinoceronti, gorilla, draghi) anche di fronte non sempre si ruba palla; il
+  contrasto del robot guidato dal giocatore è più deciso (la resistenza conta poco più della metà), e quando è lui a portare
+  palla la protegge come una belva media (un contrasto regolare su cinque non riesce).
   L'affondo mira dove sarà il pallone (non dove è ora) e lo segue mentre chi lo porta scarta: di fronte e in diagonale
   riesce fino a circa 2 m. Chi porta palla (gli animali, a calcio) non può girarsi di scatto: scansa, ma non sparisce.
 - Scivolata: parte verso il punto in cui il pallone arriverà e nei primi tre decimi di secondo si corregge un poco; la gamba
-  tesa spazza tutto il tratto dal bacino al piede, e la corsa è lunga circa 3,5 m. Ferma chi porta palla anche di lato e da
-  dietro (quasi sempre, salvo la resistenza della squadra), ma dopo chi l'ha fatta resta a terra un attimo (0,6 s;
-  quasi un secondo se va a vuoto). Animazione: il robot si lascia cadere sul fianco con la gamba tesa a raso sul pallone e
+  tesa spazza tutto il tratto dal bacino al piede, e la corsa è lunga circa 3,5 m. Ferma chi porta palla di fronte e di
+  lato (salvo la resistenza della squadra), da dietro circa una volta su due; il computer la tenta da dietro meno spesso.
+  Se riesce, il pallone resta al piede di chi l'ha fatta e schizza appena di lato (non verso chi l'ha perso), chi l'ha
+  subita si rialza dopo e i suoi compagni vicini restano sorpresi un attimo: così il pallone resta quasi sempre a chi ha
+  fatto la scivolata, e il giocatore continua a guidare lo stesso robot mentre si rialza. Dopo chi l'ha fatta resta a terra
+  un attimo (0,6 s; quasi un secondo se va a vuoto). Animazione: il robot si lascia cadere sul fianco con la gamba tesa a raso sul pallone e
   la mano a terra; gli animali si allungano a pancia bassa sull'erba con le zampe davanti tese.
 - Passaggi tesi (12,5-21 m/s) che il compagno stoppa anche se arrivano forte; il lancio lungo del portiere (tasto del tiro)
   è un campanile che cade poco prima della metà campo, perde la corsa al primo rimbalzo e arriva lento a metà campo (sul
