@@ -75,7 +75,7 @@ public final class Soccer {
 
     static final float G = 18f;
     static final float SPEED = 6.2f, M_SPEED = 5.8f, M_BALL = 5.3f, DRIB_SPEED = 7.2f;
-    private static final float TACKLE_V = 9.5f, TACKLE_T = 0.5f, TACKLE_REACH = 1.0f;
+    private static final float TACKLE_V = 10.5f, TACKLE_T = 0.5f, TACKLE_REACH = 1.15f, TACKLE_DRAG = 1.8f;
     /** Il portiere si tuffa quando al pallone mancano meno di DIVE_T secondi. */
     static final float DIVE_T = 0.38f;
     /** Portiere sui tiri: velocità dei passetti laterali ed errore (metri) nel leggere dove arriverà il pallone. */
@@ -83,7 +83,7 @@ public final class Soccer {
     /** Tackle pulito: arriva solo sul pallone a un passo, davanti; se riesce si riparte subito col pallone. */
     static final float CLEAN_REACH = 1.25f;
     /** Affondo del tackle pulito: durata e velocità massima. */
-    static final float STAB = 0.26f, STAB_V = 7.5f;
+    static final float STAB = 0.26f, STAB_V = 8.5f;
     /** Tempo di ripresa tra un dribbling e l'altro (robot e scimmie). */
     public static final float DRIB_COOL = 1.6f;
     /**
@@ -104,6 +104,8 @@ public final class Soccer {
     static final float SLIDE_REC = 0.6f, SLIDE_MISS = 0.9f;
     /** Hockey: quanto più forte si va sui pattini, e quanto più lentamente si accelera (si scivola). */
     static final float SKATE = 1.22f, GLIDE = 0.42f;
+    /** Quanto gira (radianti al secondo, per l'agilità) un avversario che porta palla: abbastanza per scansare, non per sparire. */
+    static final float CARRY_TURN = 7f, CARRY_ACC = 0.7f;
     /** Velocità dei passaggi: minima e massima (m/s). */
     static final float PASS_MIN = 12.5f, PASS_MAX = 21f;
 
@@ -560,6 +562,8 @@ public final class Soccer {
         t.cool = 0.4f;
         float dx = bx - t.x, dz = bz - t.z, d = (float) Math.sqrt(dx * dx + dz * dz);
         if (d > 0.05f) { dx /= d; dz /= d; } else { dx = (float) Math.sin(t.yaw); dz = (float) Math.cos(t.yaw); }
+        intercept(t, STAB_V, 0f, CLEAN_REACH * 0.55f, STAB);                     // dove sarà il pallone alla fine dell'affondo
+        if (aim[0] * dx + aim[1] * dz > 0.3f) { dx = aim[0]; dz = aim[1]; }
         t.yaw = (float) Math.atan2(dx, dz);
         bounced = false;
         if (steal(t)) return true;
@@ -567,9 +571,9 @@ public final class Soccer {
         t.state = KICK;                                                // affondo verso il pallone
         t.stT = 0;
         t.stab = STAB;
-        float v = Math.min(STAB_V, Math.max(3f, (d - 0.5f) / STAB * 1.2f));
-        t.vx = dx * v + c.vx * 0.5f;
-        t.vz = dz * v + c.vz * 0.5f;
+        float v = Math.min(STAB_V, Math.max(4.5f, (d - 0.3f) / STAB * 1.7f));      // scatto deciso: il pallone di chi corre non aspetta
+        t.vx = dx * v;
+        t.vz = dz * v;
         return false;
     }
 
@@ -639,8 +643,9 @@ public final class Soccer {
     private boolean wins(P t, P c, boolean slide) {
         float back = slide ? behind(t, c) : -1f, low = BEHIND_SLIDE;   // il tackle pulito da dietro non arriva al pallone (vedi steal)
         float ang = back <= -0.2f ? 1f : back >= 0.7f ? low : 1f + (low - 1f) * (back + 0.2f) / 0.9f;
-        float grip = c.team == MONKEYS ? F.grip * (0.6f + 0.4f * vig) : 0f;
-        return rnd.nextFloat() < ang * (1f - grip) * (basket ? BASKET_STEAL : 1f);   // a basket il pallone si protegge con la mano
+        float grip = c.team == MONKEYS ? (basket ? 0.25f + 0.5f * F.grip : F.grip) * (0.6f + 0.4f * vig) : 0f;   // a basket tutti proteggono il pallone con la mano
+        float bk = basket ? BASKET_STEAL * (t.team == MONKEYS ? 0.5f + 0.17f * Foes.rank(foe) : 1.3f - 0.1f * Foes.rank(foe)) : 1f;   // a basket il pallone si protegge con la mano; le squadre forti rubano meglio
+        return rnd.nextFloat() < ang * (1f - grip) * bk;
     }
 
     /** Basket: quanto meno riesce una rubata rispetto a un tackle a calcio. */
@@ -770,7 +775,7 @@ public final class Soccer {
         float pr = nearestFoe(s);
         pm *= pr < 1.2f ? 0.62f : pr < 2.2f ? 0.84f : 1f;
         pm *= 1f - 0.55f * turned;
-        if (monkey) pm *= (0.85f + 0.15f * vig) * (0.58f + 0.065f * Foes.rank(foe));   // le belve tirano peggio dei robot, le ultime della scala quasi come loro
+        if (monkey) pm *= (0.85f + 0.15f * vig) * (0.5f + 0.09f * Foes.rank(foe));   // le belve tirano peggio dei robot, le ultime della scala quasi come loro
         if (quality >= 0f) pm *= 0.55f + 0.55f * quality;
         boolean make = rnd.nextFloat() < Math.max(0.03f, Math.min(0.95f, pm));
         // stoppata: un difensore davanti, a un passo, che salta (o, se lo guida il computer, che fa in tempo a saltare)
@@ -862,7 +867,44 @@ public final class Soccer {
         longShot = false;
     }
 
+    /**
+     * Dove andare per prendere il pallone (o chi lo porta) con un movimento che parte a velocità v0 e rallenta con drag: si
+     * segue il pallone nel futuro e si sceglie il primo punto raggiungibile (con reach di margine). Restituisce la direzione
+     * in aim[0..1] e il tempo; se nessun punto è raggiungibile entro tMax, la direzione del punto più vicino.
+     */
+    private final float[] aim = new float[3];
+
+    private void intercept(P t, float v0, float drag, float reach, float tMax) {
+        float sx = bx, sz = bz, vx = bvx, vz = bvz;
+        if (owner >= 0) { vx = p[owner].vx; vz = p[owner].vz; }
+        float best = 1e9f, ax = sx - t.x, az = sz - t.z, at = 0;
+        for (int k = 0; k <= 30; k++) {
+            float tt = tMax * k / 30f;
+            float x = sx + vx * tt, z = sz + vz * tt;
+            float dd = dist(t.x, t.z, x, z), go = drag > 0 ? v0 * (1f - (float) Math.exp(-drag * tt)) / drag : v0 * tt;
+            float miss = dd - go - reach;
+            if (miss < best) { best = miss; ax = x - t.x; az = z - t.z; at = tt; }
+            if (miss <= 0f) break;
+        }
+        float l = Math.max(1e-3f, (float) Math.sqrt(ax * ax + az * az));
+        aim[0] = ax / l; aim[1] = az / l; aim[2] = at;
+    }
+
+    /** Durante affondo e scivolata la corsa piega verso il pallone (rate = radianti al secondo), senza cambiare velocità. */
+    private void home(P q, float rate, float dt) {
+        float sp = q.speed();
+        if (sp < 0.5f) return;
+        float tx = owner >= 0 ? bx + p[owner].vx * 0.12f : bx + bvx * 0.12f, tz = owner >= 0 ? bz + p[owner].vz * 0.12f : bz + bvz * 0.12f;
+        float want = (float) Math.atan2(tx - q.x, tz - q.z), cur = (float) Math.atan2(q.vx, q.vz), d = wrap(want - cur);
+        if (Math.abs(d) > 2.0f) return;                                          // il pallone è ormai dietro: si tira dritto
+        cur += Math.max(-rate * dt, Math.min(rate * dt, d));
+        q.vx = (float) Math.sin(cur) * sp; q.vz = (float) Math.cos(cur) * sp;
+        q.yaw = cur;
+    }
+
     private void tackle(P c, float dx, float dz) {
+        intercept(c, TACKLE_V, TACKLE_DRAG, TACKLE_REACH * 0.8f, TACKLE_T * 0.9f);    // mira dove sarà il pallone, se è più o meno dove si punta
+        if (aim[0] * dx + aim[1] * dz > 0.6f) { dx = aim[0]; dz = aim[1]; }
         c.state = TACKLE;
         c.stT = 0;
         c.slideDone = false;
@@ -925,7 +967,7 @@ public final class Soccer {
         float spd = q.team == MONKEYS ? M_SPEED * F.speed * pace(q) : SPEED * 0.97f;
         if (carrier == q) { carry(q, dt); return; }
         boolean monkey = q.team == MONKEYS;
-        float chaos = monkey ? 1f - F.org : 0f;                         // disorganizzazione: 0 = ognuno al suo posto
+        float chaos = monkey ? herd() : 0f;                             // disorganizzazione: 0 = ognuno al suo posto
         float tx, tz;
         boolean ours = carrier != null && carrier.team == q.team;
         float bf = carrier != null ? fwd(q, carrier.z) : fwd(q, bz);              // dove sta il pallone, "in avanti" per questa squadra
@@ -935,8 +977,9 @@ public final class Soccer {
                 go(q, tx, tz, spd);
                 return;
             }
-            tx = wx(q, q.baseX * 0.7f) + bx * 0.45f;                    // tutta la squadra scivola verso la palla
-            float tf = Math.max(-HZ + 3f, Math.min(HZ - 4f, q.baseF + bf * 0.7f + 3f * SZ));
+            float sh = 0.25f + 0.25f * chaos;                              // la squadra scivola un po' verso la palla, ma resta larga
+            tx = wx(q, q.baseX * 0.9f) + bx * sh;
+            float tf = Math.max(-HZ + 3f, Math.min(HZ - 4f, q.baseF + bf * (0.55f + 0.2f * chaos) + 3f * SZ));
             tf = Math.min(tf, backLimit(q, bf));                         // ma i difensori restano dietro al pallone
             tz = wz(q, tf);
         } else if (ours) {                                         // la squadra attacca: gli attaccanti si allargano e salgono, i difensori coprono
@@ -959,8 +1002,8 @@ public final class Soccer {
                     : back ? Math.max(-HZ + 3f, Math.min(-1f, f - 7f * SZ))
                     : Math.max(-HZ + 3f, Math.min(HZ - 4f, f + 1.5f + 1.5f * (float) Math.sin(time * 0.8f + q.idx)));
             if (chaos > 0f && !lastMan(q)) {                        // i disordinati vanno tutti dietro a chi ha la palla, e avanti
-                tx = tx + (carrier.x - tx) * chaos * 0.55f;
-                tf = tf + (fwd(q, carrier.z) + 1.5f - tf) * chaos * 0.45f;
+                tx = tx + (carrier.x - tx) * chaos * 0.6f;
+                tf = tf + (fwd(q, carrier.z) + 1.5f - tf) * chaos * 0.5f;
             }
             tf = Math.min(tf, backLimit(q, f));
             tz = wz(q, tf);
@@ -979,6 +1022,8 @@ public final class Soccer {
                 return;
             }
             P mark = markTarget(q, carrier);
+            if (mark != null && chaos < 0.5f && !lastMan(q) && dist(mark.x, mark.z, carrier.x, carrier.z) < 3.5f * Math.max(1f, SX)
+                    && fwd(q, mark.z) > -HZ + 6f * SZ) mark = null;         // l'uomo è già vicino al pallone (lo chiudono presser e copertura): si tiene la zona
             if (lastMan(q)) {                                        // l'ultimo uomo: sempre tra il pallone e la porta, più vicino alla porta
                 float gz = -q.dir() * HZ;
                 tx = carrier.x * 0.35f;
@@ -989,13 +1034,14 @@ public final class Soccer {
                 float dx = 0 - mark.x, dz = gz - mark.z, dl = Math.max(0.1f, (float) Math.sqrt(dx * dx + dz * dz));
                 tx = mark.x + dx / dl * 1.4f;
                 tz = mark.z + dz / dl * 1.4f;
-                if (chaos > 0.3f) {                                    // marcatura distratta: si guarda il pallone, non l'uomo
-                    float k = (chaos - 0.3f) * 0.9f;
+                if (chaos > 0.2f) {                                    // marcatura distratta: si guarda il pallone, non l'uomo
+                    float k = (chaos - 0.2f) * 0.7f;
                     tx += (carrier.x - tx) * k; tz += (carrier.z - tz) * k;
                 }
-            } else {
-                tx = carrier.x * 0.4f;
-                tz = carrier.z - q.dir() * 4f;
+            } else {                                                  // a zona: il proprio posto, spostato verso il pallone, dietro la linea della palla
+                tx = wxWorld(wx(q, q.baseX * 0.85f) + carrier.x * 0.3f);
+                float tf = Math.max(-HZ + 2.5f, Math.min(bf - 2.5f * SZ, q.baseF * 0.6f + bf * 0.45f - 2f * SZ));
+                tz = wz(q, Math.min(tf, backLimit(q, bf)));
             }
             // chi è rimasto davanti al pallone rientra di corsa (niente passeggiate durante il contropiede)
             boolean behind = fwd(q, q.z) > bf - 0.5f;
@@ -1010,10 +1056,16 @@ public final class Soccer {
      * Squadra disordinata (chaos = 1 - organizzazione): oltre a chi ci va per ruolo, corre sul pallone chiunque ci sia vicino,
      * più lontano quanto più la squadra è disordinata; l'ultimo uomo resta al suo posto, tranne nelle squadre più confuse.
      */
+    /**
+     * Quanto la squadra avversaria va "a mandria" (0 = ognuno al suo posto, 1 = tutti sul pallone): conta solo per le squadre
+     * davvero disordinate (babbuini, rinoceronti); le altre, anche se poco organizzate, tengono le loro posizioni.
+     */
+    private float herd() { return clamp01((1f - F.org - 0.4f) / 0.5f); }
+
     private boolean swarm(P q, float x, float z, float chaos) {
-        if (chaos < 0.3f || q.keeper) return false;
-        if (lastMan(q) && chaos < 0.8f) return false;
-        float r = (chaos - 0.2f) * 13f * Math.max(1f, SX * 0.85f);
+        if (chaos < 0.15f || q.keeper) return false;
+        if (lastMan(q) && chaos < 0.95f) return false;
+        float r = chaos * 6.5f * Math.max(1f, SX * 0.85f);
         return dist(q.x, q.z, x, z) < r;
     }
 
@@ -1073,13 +1125,30 @@ public final class Soccer {
 
     /** Chi corre sul pallone libero. Fra i robot ci va il robot guidato; un compagno solo se è molto più vicino. */
     private int chaser(int team) {
-        return nearestAi(team, bx, bz);                                // anche fra i robot: il compagno più vicino va sempre sulla palla
+        int n = nearestAi(team, bx, bz);
+        return team == ROBOTS && n >= 0 && humanCloser(n, bx, bz) ? -1 : n;   // fra i robot ci va il compagno solo se il guidato è più lontano
     }
+
+    /**
+     * Il robot guidato dal giocatore è già lui il più vicino al punto (x, z), o quasi, e non troppo lontano: allora nessun
+     * compagno ci va (resta al suo posto), altrimenti si finisce in tre sul pallone.
+     */
+    private boolean humanCloser(int n, float x, float z) {
+        if (autoAll || ctrl < 0 || ctrl >= N) return false;
+        P h = p[ctrl];
+        if (h.state == DOWN || h.state == TACKLE) return false;
+        float dh = dist(h.x, h.z, x, z), dn = dist(p[n].x, p[n].z, x, z);
+        return dh < 7f * Math.max(1f, SX) && dh < dn + 1.5f;
+    }
+
+    /** Test: i robot non guidati si comportano come se nessuno li guidasse (tutti col computer). */
+    boolean autoAll;
 
     /** Chi va in pressing su chi porta palla. Fra i robot un compagno aiuta solo se il robot guidato è lontano. */
     private int presser(int team) {
         P c = p[owner];
-        return nearestAi(team, c.x, c.z);                              // il compagno più vicino pressa sempre chi ha la palla
+        int n = nearestAi(team, c.x, c.z);                             // il compagno più vicino pressa chi ha la palla
+        return team == ROBOTS && n >= 0 && humanCloser(n, c.x, c.z) ? -1 : n;    // (fra i robot solo se il guidato è lontano)
     }
 
     /** Il secondo compagno più vicino a chi ha la palla: copre, tra lui e la propria porta. */
@@ -1187,7 +1256,7 @@ public final class Soccer {
         float lng = 1f - 0.6f * pf.close;                               // chi è letale da vicino cerca di arrivare sotto porta
         if (basket) {                                                    // basket: sotto il ferro si tira sempre, da fuori se si è liberi
             float dh = dist(q.x, q.z, 0, q.dir() * HOOP_Z), free = nearestFoe(q);
-            float clockK = Math.max(0f, possT - 4f) / 6f;                   // più passa il tempo dell'azione, più si tira anche marcati
+            float clockK = Math.max(0f, possT - 4f) / 6f + 0.06f * Foes.rank(foe);   // più passa il tempo dell'azione, più si tira anche marcati (le forti osano di più)
             if (dh < 2.6f || (dh < 4.8f && free > 1.1f - clockK && rnd.nextFloat() < 0.55f) || (dh < THREE + 0.8f && free > 2.0f - clockK && rnd.nextFloat() < 0.25f * pf.range * lng + clockK * 0.3f)
                     || (dh < 8f && possT > 10f) || (clock < 6f && !golden && rnd.nextFloat() < 0.5f)) {
                 shoot(q, 0, GH, 0);
@@ -1237,7 +1306,7 @@ public final class Soccer {
                 if (q.react < 0) {
                     q.react = (q.team == ROBOTS ? 0.13f : F.react * (1f + (1f - vig) * 0.5f)) + rnd.nextFloat() * 0.1f;   // stanco reagisce più tardi
                     q.reactX = cx;
-                    q.misread = (float) rnd.nextGaussian() * KEEPER_ERR * (q.team == ROBOTS ? 1f : F.keepErr) * (1f + goldenT / 45f);     // valuta la traiettoria con un po' di errore
+                    q.misread = (float) rnd.nextGaussian() * KEEPER_ERR * (q.team == ROBOTS ? (hockey ? 0.9f + 0.16f * Foes.rank(foe) : 1f) : F.keepErr) * (1f + goldenT / 45f);   // sul ghiaccio i tiri delle squadre forti sono più difficili da leggere     // valuta la traiettoria con un po' di errore
                     q.diveK = 0.75f + 0.4f * rnd.nextFloat();                 // e non ogni tuffo riesce uguale
                 }
             }
@@ -1307,14 +1376,14 @@ public final class Soccer {
         float t0 = -k.z / fz;                                          // dove la direzione incontra la metà campo
         float tx = Math.max(-HX + 1.5f, Math.min(HX - 1.5f, k.x + fx * t0)), tz = 0f;
         P mate = null;
-        float md = 7f * SZ;
+        float md = 5f * SZ;                                            // un compagno vicino alla metà campo
         for (int i = 1; i < N; i++) {
             P r = p[k.team * N + i];
             if (r.state == DOWN) continue;
             float d = dist(r.x, r.z, tx, tz);
             if (d < md) { md = d; mate = r; }
         }
-        if (mate != null) { tx = mate.x * 0.6f + tx * 0.4f; tz = mate.z * 0.6f; }
+        if (mate != null) { tx = mate.x * 0.6f + tx * 0.4f; tz = mate.z * 0.3f; }   // verso il compagno, ma sempre a metà campo
         float dx = tx - bx, dz = tz - bz, d = Math.max(1f, (float) Math.sqrt(dx * dx + dz * dz));
         if (hockey) {                                                  // hockey: il disco va lungo sul ghiaccio, deciso, fino a metà pista
             float v = Math.min(PASS_MAX, 6f + d * 0.75f);
@@ -1357,8 +1426,9 @@ public final class Soccer {
         if (q.noTouch > 0) q.noTouch -= dt;
         switch (q.state) {
             case TACKLE: {
-                float k = (float) Math.exp(-2.2f * dt);
+                float k = (float) Math.exp(-TACKLE_DRAG * dt);
                 q.vx *= k; q.vz *= k;
+                if (q.stT < 0.35f && !q.slideDone) home(q, 4.5f, dt);           // all'inizio la scivolata si corregge un poco verso il pallone
                 if (q.stT > TACKLE_T) { q.state = DOWN; q.stT = 0; q.downT = SLIDE_MISS; }   // a vuoto: ci si rialza con calma
                 break;
             }
@@ -1401,13 +1471,17 @@ public final class Soccer {
                 float sk = hockey ? SKATE : 1f;                                // sui pattini si va più forte
                 float acc = q.state == DRIBBLE ? 14f : q.stab > 0 ? 1.5f : 10f * (0.4f + 0.6f * q.agility);   // durante l'affondo si va dritti sul pallone
                 if (hockey) acc *= GLIDE;                                     // ma si scivola: si accelera e si frena piano
+                if (owner == idx(q) && q.team == MONKEYS && q.state == RUN && sport == SOCCER) acc *= CARRY_ACC;   // (sul ghiaccio si scivola già, a basket si palleggia)   // col pallone non si cambia direzione di colpo
                 float k = Math.min(1f, acc * dt);
                 q.vx += (q.dvx * sk - q.vx) * k;
                 q.vz += (q.dvz * sk - q.vz) * k;
+                if (q.stab > 0 && owner >= 0 && p[owner].team != q.team) home(q, 7f, dt);   // l'affondo segue il pallone
                 float sp = q.speed();
                 if (sp > 0.4f) {
                     float target = (float) Math.atan2(q.vx, q.vz), dy = wrap(target - q.yaw);
-                    float turn = (owner == idx(q) ? 11f : 9f) * q.agility * (hockey ? 0.8f : 1f) * dt;        // i rinoceronti curvano larghi
+                    boolean carrying = owner == idx(q);
+                    float turnR = carrying ? (q.team == MONKEYS && sport == SOCCER ? CARRY_TURN : 11f) : 9f;   // col pallone fra le zampe le belve non girano di scatto
+                    float turn = turnR * q.agility * (hockey ? 0.8f : 1f) * dt;        // i rinoceronti curvano larghi
                     q.yaw += Math.max(-turn, Math.min(turn, dy));
                 }
             }
@@ -1515,7 +1589,10 @@ public final class Soccer {
                 if (c.team == t.team || c.immune() || t.slideDone) continue;
                 float reach = t.lead - 0.17f;
                 float tx = t.x + (float) Math.sin(t.yaw) * reach, tz = t.z + (float) Math.cos(t.yaw) * reach;
-                if (bodyDist(c, tx, tz) < TACKLE_REACH || dist(tx, tz, bx, bz) < 0.75f) {
+                // la gamba tesa spazza tutto il tratto dal bacino al piede: basta che il pallone ci passi vicino
+                float lx = tx - t.x, lz = tz - t.z, l2 = Math.max(1e-4f, lx * lx + lz * lz);
+                float u = clamp01(((bx - t.x) * lx + (bz - t.z) * lz) / l2), legD = dist(t.x + lx * u, t.z + lz * u, bx, bz);
+                if (bodyDist(c, tx, tz) < TACKLE_REACH || legD < 0.85f) {
                     t.slideDone = true;
                     tries[t.team]++;
                     if (!wins(t, c, true)) {                                  // scivolata respinta: l'altro barcolla ma tiene il pallone
@@ -1631,7 +1708,7 @@ public final class Soccer {
             }
             boolean ownBox = q.keeper && Math.abs(fwd(q, q.z) + HZ) < 4.5f;
             float reach = q.keeper ? (q.state == DIVE ? 1.0f : 0.8f) : PR + BR + 0.18f;     // il portiere arriva con le braccia (in tuffo distese)
-            float top = q.keeper && ownBox ? GH + 0.35f : (basket ? (q.team == ROBOTS ? 1.9f : 0.5f + 0.9f * q.lead) : 0.8f) + q.y;   // a basket si prende con le mani, in alto
+            float top = q.keeper && ownBox ? GH + 0.35f : (basket ? (q.team == ROBOTS ? 1.9f : 1.45f + 0.06f * Foes.rank(foe)) : 0.8f) + q.y;   // a basket si prende con le mani, in alto
             if (basket && time - reboundAt < 1.3f && shotTeam >= 0) reach *= q.team == shotTeam ? 0.7f : 1.35f;   // rimbalzo: chi difende è sotto il ferro, piazzato
             if (d < reach && by < top && d < bd) { bd = d; best = q; }
         }

@@ -21,8 +21,9 @@ Nasce dal livello 48 (calcetto) di [platformGameMobile](https://github.com/valer
   7. **Cyborg**: pantere di metallo con le luci azzurre; organizzatissimi, precisi, mai stanchi.
   8. **Draghi**: squame verdi, spine, corna, ali e occhi di fuoco; i più forti, e si scaldano col tempo.
   Ogni squadra ha il suo profilo (`core3d/Foes.java`): velocità, precisione e potenza del tiro, precisione da vicino,
-  frequenza dei tackle, resistenza ai contrasti, organizzazione (i disordinati sciamano sul pallone, gli ordinati tengono le
-  posizioni e passano in avanti), andamento dell'intensità nel corso della partita (a metà partita un messaggio avvisa:
+  frequenza dei tackle, resistenza ai contrasti, organizzazione (solo i disordinati, babbuini e rinoceronti, corrono in mandria sul pallone; le altre tengono
+  le posizioni, marcano a zona chi è lontano dal pallone e passano in avanti; i compagni del robot guidato non vanno sul
+  pallone se ci sta già andando lui), andamento dell'intensità nel corso della partita (a metà partita un messaggio avvisa:
   "I GHEPARDI SONO STANCHI!"), bravura del portiere; e il corpo: peso (chi spinge chi), agilità (quanto in fretta si gira)
   e ingombro misurato sul modello. Le taglie sono realistiche rispetto ai robot: il babbuino arriva al petto del robot, il
   rinoceronte (il più grosso, ma ridotto perché ci stia in campo) è alto 1,2 m al garrese e lungo 2,7 m, come una tigre. Si parte dai babbuini; battendo una squadra si sblocca la successiva
@@ -47,7 +48,11 @@ Nasce dal livello 48 (calcetto) di [platformGameMobile](https://github.com/valer
 - Tackle pulito: toglie il pallone solo se è alla portata del piede e il corpo di chi lo porta non ci sta in mezzo; da
   dietro (o col pallone troppo lontano) arriva addosso e basta: chi porta palla rallenta per un attimo ma la tiene.
   Contro le squadre che resistono ai contrasti (rinoceronti, gorilla, draghi) anche di fronte non sempre si ruba palla.
-- Scivolata: ferma chi porta palla anche da dietro (quasi sempre), ma dopo chi l'ha fatta resta a terra un attimo (0,6 s;
+  L'affondo mira dove sarà il pallone (non dove è ora) e lo segue mentre chi lo porta scarta: di fronte e in diagonale
+  riesce fino a circa 2 m. Chi porta palla (gli animali, a calcio) non può girarsi di scatto: scansa, ma non sparisce.
+- Scivolata: parte verso il punto in cui il pallone arriverà e nei primi tre decimi di secondo si corregge un poco; la gamba
+  tesa spazza tutto il tratto dal bacino al piede, e la corsa è lunga circa 3,5 m. Ferma chi porta palla anche di lato e da
+  dietro (quasi sempre, salvo la resistenza della squadra), ma dopo chi l'ha fatta resta a terra un attimo (0,6 s;
   quasi un secondo se va a vuoto). Animazione: il robot si lascia cadere sul fianco con la gamba tesa a raso sul pallone e
   la mano a terra; gli animali si allungano a pancia bassa sull'erba con le zampe davanti tese.
 - Passaggi tesi (12,5-21 m/s) che il compagno stoppa anche se arrivano forte; il lancio lungo del portiere (tasto del tiro)
@@ -142,7 +147,8 @@ di difficoltà, sbloccate a parte per ogni sport), stessi comandi, stesse regole
 - `tools/preview/check.sh` — controlli automatici sulla logica (partite intere col pilota automatico nei due campi e contro
   tutte le squadre, difficoltà crescente lungo la scala, sblocchi e vecchi salvataggi, tiri, giro prima del tiro spalle alla
   porta, contrasti alle spalle, resistenza ai contrasti, intensità che sale o cala, organizzazione,
-  passaggi, portieri, tackle, tempo di ripresa del dribbling, disposizione in campo).
+  passaggi, portieri, tackle, raggio d'azione di tackle e scivolata su chi corre, squadre larghe o a mandria, tempo di
+  ripresa del dribbling, disposizione in campo).
 - `tools/glview/glview.sh` — anteprima fedele: registra le scene (menu, `menu4` a metà scala, partite nei quattro campi, le
   otto squadre `foe1`..`foe7`, primi piani: `close0`..`close7`, `near0`..`near7` più vicini, `fur0`..`fur7` a un metro dal
   pelo, `bot0` il robot di fronte, `side0`..`side7` ogni specie di fianco accanto a un robot, per le taglie; `sp<campo><squadra><fase>` una partita di

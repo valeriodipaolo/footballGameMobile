@@ -26,6 +26,8 @@ public class CheckMatch {
         autoSwitch();
         dribble();
         shape();
+        reach();
+        herd();
         System.out.println(fails == 0 ? "Tutto a posto." : fails + " controlli falliti.");
         System.exit(fails == 0 ? 0 : 1);
     }
@@ -687,5 +689,66 @@ public class CheckMatch {
             ok(frames > 300 && covered > frames * 0.9f, name(lv) + ": in attacco almeno un robot resta dietro al pallone (" + covered + "/" + frames + ")");
             ok(lost > 5 && goalSide > lost * 0.8f, name(lv) + ": a palla persa il centrale è fra il pallone e la porta (" + goalSide + "/" + lost + ")");
         }
+    }
+
+    /** Contrasto del robot guidato su un babbuino che corre col pallone: d metri dal portatore, ang 0 = di fronte, 1.57 = di lato. */
+    static boolean contrast(float d, float ang, boolean slide, int seed) {
+        Soccer s = new Soccer(seed, 0, Foes.BABOONS);
+        idle(s, 200);
+        Soccer.P c = s.p[s.N + 2];
+        for (Soccer.P q : s.p) if (q != c) { q.x = q.team == 0 ? -8 : 8; q.z = q.idx * 2 - 4; q.vx = q.vz = 0; }
+        c.x = 0; c.z = 2; c.yaw = (float) Math.PI; c.state = Soccer.RUN; c.vx = 0; c.vz = -4f;
+        s.owner = s.N + 2;
+        Soccer.P r = s.p[2];
+        r.x = d * (float) Math.sin(ang); r.z = c.z - d * (float) Math.cos(ang); r.state = Soccer.RUN; r.cool = 0; r.vx = r.vz = 0;
+        s.ctrl = 2;
+        for (int i = 0; i < 120; i++) {
+            float dx = s.bx - r.x, dz = s.bz - r.z, l = Math.max(0.1f, (float) Math.sqrt(dx * dx + dz * dz));
+            c.think = 99f;                                               // il portatore corre e scansa, ma non passa né tira
+            s.step(DT, dx / l, dz / l, i == 1 && !slide, i == 1 && slide, false);
+            if (s.owner >= 0 && s.p[s.owner].team == Soccer.ROBOTS) return true;
+            if (s.owner < 0) return s.lastTouch >= 0 && s.lastTouch < s.N;
+        }
+        return false;
+    }
+
+    /** Raggio d'azione: il tackle prende il pallone di fronte e in diagonale fino a due metri, la scivolata anche di lato e più lontano. */
+    static void reach() {
+        int tk = 0, tn = 0, sl = 0, sn = 0;
+        for (float ang : new float[] {0f, 0.8f}) for (float d : new float[] {1.2f, 1.6f, 2.0f}) for (int g = 0; g < 10; g++) { tn++; if (contrast(d, ang, false, 100 + g)) tk++; }
+        for (float ang : new float[] {0.8f, 1.57f}) for (float d : new float[] {1.6f, 2.0f, 2.5f, 3.0f}) for (int g = 0; g < 10; g++) { sn++; if (contrast(d, ang, true, 200 + g)) sl++; }
+        ok(tk > tn * 0.8f, "tackle di fronte e in diagonale fino a 2 m su chi corre col pallone: riesce " + tk + "/" + tn);
+        ok(sl > sn * 0.5f, "scivolata da 1,6 a 3 m, anche di lato: arriva sul pallone " + sl + "/" + sn);
+    }
+
+    /** Distanza media dei giocatori di movimento dal centro della squadra (metri), con la partita in corso. */
+    static float[] spread(int foe) {
+        double[] sp = new double[2];
+        long n = 0;
+        for (int k = 0; k < 3; k++) {
+            Soccer s = new Soccer(k * 17 + 5, 0, foe);
+            s.autopilot = true;
+            for (int i = 0; i < 120 * 150 && s.phase != Soccer.END; i++) {
+                s.step(DT, 0, 0, false, false, false);
+                if (s.phase != Soccer.PLAY || i % 12 != 0) continue;
+                n++;
+                for (int t = 0; t < 2; t++) {
+                    double cx = 0, cz = 0;
+                    for (int j = 1; j < s.N; j++) { cx += s.p[t * s.N + j].x; cz += s.p[t * s.N + j].z; }
+                    cx /= s.N - 1; cz /= s.N - 1;
+                    double a = 0;
+                    for (int j = 1; j < s.N; j++) a += Math.hypot(s.p[t * s.N + j].x - cx, s.p[t * s.N + j].z - cz);
+                    sp[t] += a / (s.N - 1);
+                }
+            }
+        }
+        return new float[] {(float) (sp[0] / n), (float) (sp[1] / n)};
+    }
+
+    /** Solo le squadre disordinate (babbuini, rinoceronti) vanno a mandria; le altre e i robot restano larghi. */
+    static void herd() {
+        float[] bab = spread(Foes.BABOONS), rh = spread(Foes.RHINOS), cy = spread(Foes.CYBORGS), hy = spread(Foes.HYENAS);
+        ok(cy[1] > rh[1] + 0.7f && hy[1] > bab[1] + 0.5f, "le squadre ordinate restano larghe (cyborg " + cy[1] + " m, iene " + hy[1] + " m), babbuini e rinoceronti a mandria (" + bab[1] + ", " + rh[1] + " m)");
+        ok(cy[0] > 3.6f && bab[0] > 3.6f, "i robot non vanno a mandria (" + cy[0] + " m e " + bab[0] + " m dal centro della squadra)");
     }
 }
